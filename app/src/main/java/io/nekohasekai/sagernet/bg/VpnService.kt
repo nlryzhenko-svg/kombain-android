@@ -112,11 +112,13 @@ class VpnService : BaseVpnService(),
             builder.addRoute(PRIVATE_VLAN4_ROUTER, 32)
             builder.addRoute(FAKEDNS_VLAN4_CLIENT, 15)
             // https://issuetracker.google.com/issues/149636790
-            // 2000::/3 is the public IPv6 range; LAN stays on the physical network when bypassLan is on.
-            builder.addRoute("2000::", 3)
+            // Public IPv6 only; LAN stays on the physical network when bypassLan is on.
+            val (addr, prefix) = io.nekohasekai.sagernet.kombain.Ipv6Policy.route(bypassLan = true)
+            builder.addRoute(addr, prefix)
         } else {
             builder.addRoute("0.0.0.0", 0)
-            builder.addRoute("::", 0)
+            val (addr, prefix) = io.nekohasekai.sagernet.kombain.Ipv6Policy.route(bypassLan = false)
+            builder.addRoute(addr, prefix)
         }
 
         updateUnderlyingNetwork(builder)
