@@ -116,7 +116,8 @@ private fun StandardV2RayBean.xrayStreamSettings(serverNameOverride: String?): J
         "xhttp" -> stream.put("xhttpSettings", JSONObject().apply {
             if (path.isNotBlank()) put("path", path)
             if (host.isNotBlank()) put("host", host)
-            put("mode", xhttpMode.orEmpty().ifBlank { "auto" })
+            val modeFallback = if (vlessEncryption.orEmpty().let { it.isNotBlank() && it != "none" }) "stream-one" else "auto"
+            put("mode", xhttpMode.orEmpty().ifBlank { modeFallback })
             val extra = xhttpExtra.orEmpty().takeIf { it.isNotBlank() }
                 ?.let { e -> runCatching { JSONObject(e) }.getOrNull() } ?: JSONObject()
             // Kombain: a long-lived connection gets silently "frozen" by DPI after a while (video hangs
