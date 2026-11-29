@@ -438,10 +438,10 @@ render_xray() {
     "$(listen_all)" "$PORT" "$(json_clients xtls-rprx-vision)" "$reality" "$sniff")
   if has_proto xhttp; then
     # «против заморозки»: VLESS Encryption + Vision inside XHTTP (the client also uses stream-one and XMUX)
-    local xh_flow="" xh_dec=none
-    if [ "${ANTIFREEZE:-0}" = 1 ] && [ -n "$XH_DEC" ]; then xh_flow=xtls-rprx-vision; xh_dec=$XH_DEC; fi
-    xh_in=$(printf ',{"tag":"xhttp-in","listen":"%s","port":%s,"protocol":"vless","settings":{"clients":[%s],"decryption":"%s"},"streamSettings":{"network":"xhttp","xhttpSettings":{"path":"%s","mode":"auto"},%s},%s}' \
-      "$(listen_all)" "$XH_PORT" "$(json_clients "$xh_flow")" "$xh_dec" "$XH_PATH" "$reality" "$sniff")
+    local xh_flow="" xh_dec=none xh_mode=auto
+    if [ "${ANTIFREEZE:-0}" = 1 ] && [ -n "$XH_DEC" ]; then xh_flow=xtls-rprx-vision; xh_dec=$XH_DEC; xh_mode=stream-one; fi
+    xh_in=$(printf ',{"tag":"xhttp-in","listen":"%s","port":%s,"protocol":"vless","settings":{"clients":[%s],"decryption":"%s"},"streamSettings":{"network":"xhttp","xhttpSettings":{"path":"%s","mode":"%s"},%s},%s}' \
+      "$(listen_all)" "$XH_PORT" "$(json_clients "$xh_flow")" "$xh_dec" "$XH_PATH" "$xh_mode" "$reality" "$sniff")
   fi
   local bridge_in=""
   if [ -n "${BRIDGE_UUID-}" ] && [ -n "${BRIDGE_PORT:-}" ] && [ "$BRIDGE_PORT" != "$PORT" ]; then
