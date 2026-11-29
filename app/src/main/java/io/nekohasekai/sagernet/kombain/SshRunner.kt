@@ -92,12 +92,12 @@ class SshRunner(
                 }
             }
 
-            override fun add(hostkey: HostKey, ui: UserInfo) = Unit
-            override fun remove(host: String, type: String) = Unit
-            override fun remove(host: String, type: String, key: ByteArray) = Unit
+            override fun add(hostkey: HostKey?, ui: UserInfo?) = Unit
+            override fun remove(host: String?, type: String?) = Unit
+            override fun remove(host: String?, type: String?, key: ByteArray?) = Unit
             override fun getKnownHostsRepositoryID(): String = "DAK pinned SSH host keys"
             override fun getHostKey(): Array<HostKey> = emptyArray()
-            override fun getHostKey(host: String, type: String): Array<HostKey> = emptyArray()
+            override fun getHostKey(host: String?, type: String?): Array<HostKey> = emptyArray()
         }
 
         val s = jsch.getSession(node.user.ifBlank { "root" }, node.host.trim(), node.sshPort)

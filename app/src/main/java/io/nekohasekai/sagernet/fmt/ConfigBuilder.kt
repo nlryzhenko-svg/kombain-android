@@ -706,14 +706,14 @@ fun buildConfig(
         dns.servers.add(DNSServerOptions().apply {
             address = "local"
             tag = "dns-local"
-            detour = TAG_DIRECT
+            TunnelDns.detourFor(tag)?.let { detour = it }
         })
 
         // Physical resolver for the proxy server's own name only. Not used for sites the user opens.
         dns.servers.add(DNSServerOptions().apply {
             address = TunnelDns.BOOTSTRAP
             tag = "dns-bootstrap"
-            detour = TAG_DIRECT
+            TunnelDns.detourFor(tag)?.let { detour = it }
         })
 
         directDNS.firstOrNull().let {
@@ -721,7 +721,8 @@ fun buildConfig(
             dns.servers.add(DNSServerOptions().apply {
                 this.address = address
                 tag = "dns-direct"
-                // No detour: this resolver is reached through the tunnel, not the carrier.
+                // Null detour: this resolver is reached through the tunnel, not the carrier.
+                TunnelDns.detourFor(tag)?.let { detour = it }
                 if (!TunnelDns.hostIsIp(address)) address_resolver = "dns-bootstrap"
                 strategy = autoDnsDomainStrategy(SingBoxOptionsUtil.domainStrategy(tag))
             })
@@ -790,7 +791,7 @@ fun buildConfig(
                 source_ip_cidr = listOf("224.0.0.0/3", "ff00::/8")
                 action = "reject"
             })
-            if (ipv6Mode == IPv6Mode.DISABLE) {
+            if (io.nekohasekai.sagernet.kombain.Ipv6Policy.rejectEgressWhenDisabled(ipv6Mode == IPv6Mode.DISABLE)) {
                 route.rules.add(Rule_DefaultOptions().apply {
                     ip_version = 6
                     action = "reject"

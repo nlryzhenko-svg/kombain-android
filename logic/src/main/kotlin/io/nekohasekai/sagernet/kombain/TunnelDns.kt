@@ -25,6 +25,12 @@ object TunnelDns {
         return rest.substringBefore(":").removePrefix("[").removeSuffix("]").trim()
     }
 
+    /** `direct` leaves the tunnel. Null means the default outbound, which is the proxy. */
+    fun detourFor(tag: String): String? = when (tag) {
+        "dns-bootstrap", "dns-local" -> "direct"
+        else -> null
+    }
+
     fun hostIsIp(url: String): Boolean {
         val host = hostOf(url)
         if (host.isEmpty()) return false
