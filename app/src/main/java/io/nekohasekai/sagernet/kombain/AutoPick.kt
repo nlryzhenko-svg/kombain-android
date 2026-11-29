@@ -38,10 +38,10 @@ object AutoPick {
     suspend fun test(
         profiles: List<ProxyEntity>,
         persist: Boolean = true,
-        onEach: (suspend (ProxyEntity) -> Unit)? = null,
         concurrent: Int = 1,
         pauseMs: Long = 400,
         stopAfterAlive: Int = Int.MAX_VALUE,
+        onEach: (suspend (ProxyEntity) -> Unit)? = null,
     ): Result = lock.withLock {
         val alive = mutableListOf<Pair<ProxyEntity, Int>>()
         val queue = ConcurrentLinkedQueue(profiles)
