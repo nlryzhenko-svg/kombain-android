@@ -4,8 +4,9 @@ name: Сборка APK
 # Pull request'ы собирает .github/workflows/android-ci.yml: неподписанный APK, без секретов keystore.
 # Вручную (Actions → «Сборка APK» → Run workflow) или тегом vX.Y.Z → релиз с APK.
 # Секреты: KEYSTORE_BASE64, KEYSTORE_PASS, ALIAS_NAME, ALIAS_PASS.
-# Без них ручной запуск без галочки «релиз» даёт APK с суффиксом -unsigned;
-# тег и галочка «релиз» без ключа завершаются ошибкой.
+# Без них ручной запуск без галочки «релиз» даёт APK с суффиксом -unsigned.
+# Тег vX.Y.Z-unsigned публикует эти APK как pre-release.
+# Обычный тег и галочка «релиз» без ключа завершаются ошибкой.
 on:
   workflow_dispatch:
     inputs:
@@ -77,22 +78,16 @@ jobs:
           tag=${GITHUB_REF_NAME}
           [[ $tag == v* ]] || tag="v$VERSION"
           if [[ "$UNSIGNED_TAG" == "true" ]]; then
+            notes=$(printf '%s\n\n%s\n\n%s' \
+              'Это тестовые сборки без подписи. На телефон их можно поставить только для проверки.' \
+              'Поверх уже установленного подписанного DAK они не встанут. Сначала удалите старое приложение. Сохранённые серверы при этом пропадут.' \
+              'Для современного телефона скачайте файл arm64-v8a. armeabi-v7a — старые 32-битные телефоны. x86_64 и x86 — эмулятор на компьютере.')
             gh release create "$tag" out/*.apk \
               --prerelease \
               --title "DAK $VERSION (без подписи)" \
               --target "$GITHUB_SHA" \
-              --notes "$(cat <<'EOF'
-Это тестовые сборки **без подписи**.
-
-Их нельзя поставить поверх уже установленного DAK, который подписан вашим ключом. Сначала удалите старое приложение. Вместе с ним пропадут сохранённые серверы, пароли SSH и профили — перед удалением запишите их отдельно, если они ещё нужны.
-
-Какой файл скачать:
-- `arm64-v8a` — почти все современные телефоны
-- `armeabi-v7a` — старые 32-битные телефоны
-- `x86_64` — эмулятор Android на компьютере
-- `x86` — очень старый эмулятор
-EOF
-)"
+              --notes "$notes" \
+              || gh release upload "$tag" out/*.apk --clobber
           else
             gh release create "$tag" out/*.apk --title "DAK $VERSION" --notes "DAK $VERSION" --target "$GITHUB_SHA" \
               || gh release upload "$tag" out/*.apk --clobber
