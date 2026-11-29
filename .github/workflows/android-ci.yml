@@ -90,11 +90,6 @@ jobs:
         env:
           ALLOW_UNSIGNED_APK: '1'
           GH_TOKEN: ${{ github.token }}
-          # Релизный keystore в этот workflow не подставляется, даже если секреты есть в репозитории.
-          KEYSTORE_BASE64: ''
-          KEYSTORE_PASS: ''
-          ALIAS_NAME: ''
-          ALIAS_PASS: ''
         run: bash buildScript/ci-apk.sh
 
       - name: Upload APK

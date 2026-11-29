@@ -40,6 +40,8 @@ if [[ -n "${KEYSTORE_BASE64:-}" ]]; then
   signed=1
 elif [[ "${ALLOW_UNSIGNED_APK:-0}" == "1" || "${ALLOW_UNSIGNED_APK:-0}" == "true" ]]; then
   echo "::warning::KEYSTORE_BASE64 не задан. Собираю НЕПОДПИСАННЫЕ APK только для тестирования; установить поверх подписанной версии их нельзя."
+  # An empty KEYSTORE_PASS is still visible to Gradle and would point release signing at a missing keystore.
+  unset KEYSTORE_BASE64 KEYSTORE_PASS ALIAS_NAME ALIAS_PASS
 else
   echo "::error::Нет KEYSTORE_BASE64. Для релизной сборки необходим ключ подписи. Для тестовой сборки задайте ALLOW_UNSIGNED_APK=1."
   exit 1
