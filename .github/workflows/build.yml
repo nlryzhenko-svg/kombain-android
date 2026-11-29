@@ -1,6 +1,11 @@
 name: Сборка APK
 
+# Релизная сборка. Подпись — только здесь.
+# Pull request'ы собирает .github/workflows/android-ci.yml: неподписанный APK, без секретов keystore.
 # Вручную (Actions → «Сборка APK» → Run workflow) или тегом vX.Y.Z → релиз с APK.
+# Секреты: KEYSTORE_BASE64, KEYSTORE_PASS, ALIAS_NAME, ALIAS_PASS.
+# Без них ручной запуск без галочки «релиз» даёт APK с суффиксом -unsigned;
+# тег и галочка «релиз» без ключа завершаются ошибкой.
 on:
   workflow_dispatch:
     inputs:

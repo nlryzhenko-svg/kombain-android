@@ -1,7 +1,7 @@
 name: Android CI APK
 
-# Только pull_request. Push в ту же ветку запускал вторую копию и вместе со стеком
-# упирался в 429 Maven Central на :logic:test.
+# Только pull_request: второй прогон на push вместе со стеком давал 429 от Maven Central.
+# Релизный ключ сюда не передаётся. Подписанный релиз — workflow «Сборка APK».
 on:
   pull_request:
 
