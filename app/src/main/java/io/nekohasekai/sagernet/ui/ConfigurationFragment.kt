@@ -892,7 +892,8 @@ class ConfigurationFragment @JvmOverloads constructor(
                 if (profiles.isEmpty()) return@runOnDefaultDispatcher
                 kbTestingIds.addAll(profiles.map { it.id })
                 profiles.forEach { ProfileManager.postUpdate(it, true) }
-                val result = io.nekohasekai.sagernet.kombain.AutoPick.test(profiles, onEach = {
+                val result = io.nekohasekai.sagernet.kombain.AutoPick.test(
+                    profiles, concurrent = 1, pauseMs = 750, onEach = {
                     kbTestingIds.remove(it.id)
                 })
                 val best = result.best

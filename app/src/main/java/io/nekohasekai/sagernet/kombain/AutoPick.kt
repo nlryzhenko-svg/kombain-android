@@ -39,14 +39,19 @@ object AutoPick {
         profiles: List<ProxyEntity>,
         persist: Boolean = true,
         onEach: (suspend (ProxyEntity) -> Unit)? = null,
+        concurrent: Int = 1,
+        pauseMs: Long = 400,
+        stopAfterAlive: Int = Int.MAX_VALUE,
     ): Result = lock.withLock {
         val alive = mutableListOf<Pair<ProxyEntity, Int>>()
         val queue = ConcurrentLinkedQueue(profiles)
         val urlTest = UrlTest()
+        val stop = java.util.concurrent.atomic.AtomicBoolean(false)
         coroutineScope {
-            repeat(DataStore.connectionTestConcurrent.coerceIn(1, 8)) {
+            repeat(concurrent.coerceIn(1, 2)) {
                 launch(Dispatchers.IO) {
                     while (true) {
+                        if (stop.get()) break
                         val p = queue.poll() ?: break
                         try {
                             // hard cap: a hung plugin must not stall the whole check
@@ -55,7 +60,10 @@ object AutoPick {
                             p.status = 1
                             p.ping = ping
                             p.error = null
-                            synchronized(alive) { alive += p to ping }
+                            synchronized(alive) {
+                                alive += p to ping
+                                if (alive.size >= stopAfterAlive) stop.set(true)
+                            }
                         } catch (e: PluginManager.PluginNotFoundException) {
                             p.ping = 0
                             p.status = 2
@@ -67,6 +75,7 @@ object AutoPick {
                         }
                         if (persist) runCatching { ProfileManager.updateProfile(p) }.onFailure { Logs.w(it) }
                         onEach?.invoke(p)
+                        if (pauseMs > 0 && !stop.get()) kotlinx.coroutines.delay(pauseMs)
                     }
                 }
             }

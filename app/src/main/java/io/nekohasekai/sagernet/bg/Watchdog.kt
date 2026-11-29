@@ -26,14 +26,14 @@ import java.net.URL
 /**
  * Kombain connection watchdog (runs in the VPN process).
  *
- * While connected it sends a test request through the tunnel every 30 s. When the tunnel
+ * While connected it sends a test request through the tunnel every 90 s. When the tunnel
  * stops answering but the phone itself is online, it first resets connections, then
  * reconnects — or, with «Автовыбор сервера», moves to the fastest live server of the group.
  */
 @OptIn(DelicateCoroutinesApi::class)
 object Watchdog {
 
-    private const val INTERVAL = 30_000L
+    private const val INTERVAL = 90_000L
     private const val RETRY = 5_000L
     private const val GRACE = 15_000L
     private const val FAILS_TO_ACT = 3
@@ -303,8 +303,12 @@ object Watchdog {
                     it.type in udp || runCatching { it.requireBean().serverAddress }.getOrNull() != host
                 } else emptyList()
                 if (preferred.isNotEmpty()) log("заморозка TCP — сначала пробую UDP и другие серверы")
-                val best = (preferred.takeIf { it.isNotEmpty() }?.let { AutoPick.test(it).best?.first })
-                    ?: AutoPick.test(others).best?.first
+                // One handshake at a time, and stop at the first profile that answers.
+                // Testing the whole group at once is a burst of TLS handshakes to the same IP.
+                val pool = (if (preferred.isNotEmpty()) preferred else others).take(2)
+                val best = AutoPick.test(
+                    pool, persist = false, concurrent = 1, pauseMs = 800, stopAfterAlive = 1,
+                ).best?.first
                 if (best != null) {
                     DataStore.selectedProxy = best.id
                     message = app.getString(R.string.kb_wd_switch, name, best.displayName())
