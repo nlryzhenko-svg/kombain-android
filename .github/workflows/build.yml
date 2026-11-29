@@ -60,7 +60,8 @@ jobs:
           KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
           ALIAS_NAME: ${{ secrets.ALIAS_NAME }}
           ALIAS_PASS: ${{ secrets.ALIAS_PASS }}
-          ALLOW_UNSIGNED_APK: ${{ github.event_name == 'workflow_dispatch' && inputs.release == false && secrets.KEYSTORE_BASE64 == '' }}
+          # Ручной запуск без релиза и без ключа, либо тег v*-unsigned: тестовые APK без подписи.
+          ALLOW_UNSIGNED_APK: ${{ (github.event_name == 'workflow_dispatch' && inputs.release == false && secrets.KEYSTORE_BASE64 == '') || endsWith(github.ref_name, '-unsigned') }}
           GH_TOKEN: ${{ github.token }}
         run: bash buildScript/ci-apk.sh
       - uses: actions/upload-artifact@v4
@@ -71,8 +72,28 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v') || inputs.release
         env:
           GH_TOKEN: ${{ github.token }}
+          UNSIGNED_TAG: ${{ endsWith(github.ref_name, '-unsigned') }}
         run: |
           tag=${GITHUB_REF_NAME}
           [[ $tag == v* ]] || tag="v$VERSION"
-          gh release create "$tag" out/*.apk --title "DAK $VERSION" --notes "DAK $VERSION" --target "$GITHUB_SHA" \
-            || gh release upload "$tag" out/*.apk --clobber
+          if [[ "$UNSIGNED_TAG" == "true" ]]; then
+            gh release create "$tag" out/*.apk \
+              --prerelease \
+              --title "DAK $VERSION (без подписи)" \
+              --target "$GITHUB_SHA" \
+              --notes "$(cat <<'EOF'
+Это тестовые сборки **без подписи**.
+
+Их нельзя поставить поверх уже установленного DAK, который подписан вашим ключом. Сначала удалите старое приложение. Вместе с ним пропадут сохранённые серверы, пароли SSH и профили — перед удалением запишите их отдельно, если они ещё нужны.
+
+Какой файл скачать:
+- `arm64-v8a` — почти все современные телефоны
+- `armeabi-v7a` — старые 32-битные телефоны
+- `x86_64` — эмулятор Android на компьютере
+- `x86` — очень старый эмулятор
+EOF
+)"
+          else
+            gh release create "$tag" out/*.apk --title "DAK $VERSION" --notes "DAK $VERSION" --target "$GITHUB_SHA" \
+              || gh release upload "$tag" out/*.apk --clobber
+          fi
