@@ -1,7 +1,6 @@
 package io.nekohasekai.sagernet.kombain
 
 import android.content.Context
-import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -145,10 +144,9 @@ object ServerStore {
 
     fun remove(id: String) = saveAll(all().filter { it.id != id })
 
-    // ---- crypto: AES-256-GCM key in Android Keystore (API 23+); plain base64 on older Android
+    // ---- crypto: AES-256-GCM key in Android Keystore. minSdk is 23, so there is no plaintext fallback.
 
-    private fun key(): SecretKey? {
-        if (Build.VERSION.SDK_INT < 23) return null
+    private fun key(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (ks.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
         val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
@@ -175,16 +173,16 @@ object ServerStore {
     }
 
     private fun encrypt(plain: String): String {
-        val k = key() ?: return "p:" + Base64.encodeToString(plain.toByteArray(), Base64.NO_WRAP)
+        val k = key()
         val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, k) }
         val data = c.doFinal(plain.toByteArray())
         return "g:" + Base64.encodeToString(c.iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(data, Base64.NO_WRAP)
     }
 
     private fun decrypt(stored: String): String {
-        if (stored.startsWith("p:")) return String(Base64.decode(stored.substring(2), Base64.NO_WRAP))
+        if (stored.startsWith("p:")) error("SSH-секрет без Keystore больше не читается")
         val parts = stored.split(":")
-        val k = key() ?: error("no key")
+        val k = key()
         val c = Cipher.getInstance("AES/GCM/NoPadding")
         c.init(Cipher.DECRYPT_MODE, k, GCMParameterSpec(128, Base64.decode(parts[1], Base64.NO_WRAP)))
         return String(c.doFinal(Base64.decode(parts[2], Base64.NO_WRAP)))
