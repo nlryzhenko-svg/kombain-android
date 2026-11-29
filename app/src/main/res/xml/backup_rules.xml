@@ -2,17 +2,24 @@
 <data-extraction-rules xmlns:tools="http://schemas.android.com/tools"
     tools:ignore="FullBackupContent">
     <cloud-backup>
-        <include
+        <!-- Profiles hold proxy passwords and keys. SSH secrets live in kombain_servers. -->
+        <exclude
             domain="database"
             path="sager_net.db" />
+        <exclude
+            domain="sharedpref"
+            path="kombain_servers.xml" />
         <include
             domain="device_database"
             path="configuration.db" />
     </cloud-backup>
     <device-transfer>
-        <include
+        <exclude
             domain="database"
             path="sager_net.db" />
+        <exclude
+            domain="sharedpref"
+            path="kombain_servers.xml" />
         <include
             domain="device_database"
             path="configuration.db" />
