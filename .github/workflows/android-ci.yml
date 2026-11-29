@@ -1,7 +1,7 @@
 name: Android CI APK
 
-# Только pull_request. Push в ту же ветку запускал вторую копию и вместе со стеком
-# упирался в 429 Maven Central на :logic:test.
+# Только pull_request: второй прогон на push вместе со стеком давал 429 от Maven Central.
+# Релизный ключ сюда не передаётся. Подписанный релиз — workflow «Сборка APK».
 on:
   pull_request:
 
@@ -90,6 +90,11 @@ jobs:
         env:
           ALLOW_UNSIGNED_APK: '1'
           GH_TOKEN: ${{ github.token }}
+          # Релизный keystore в этот workflow не подставляется, даже если секреты есть в репозитории.
+          KEYSTORE_BASE64: ''
+          KEYSTORE_PASS: ''
+          ALIAS_NAME: ''
+          ALIAS_PASS: ''
         run: bash buildScript/ci-apk.sh
 
       - name: Upload APK
