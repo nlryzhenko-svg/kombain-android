@@ -23,6 +23,7 @@ import io.nekohasekai.sagernet.fmt.v2ray.StandardV2RayBean
 import io.nekohasekai.sagernet.fmt.v2ray.buildSingBoxOutboundStandardV2RayBean
 import io.nekohasekai.sagernet.fmt.wireguard.WireGuardBean
 import io.nekohasekai.sagernet.fmt.wireguard.buildSingBoxOutboundWireguardBean
+import io.nekohasekai.sagernet.kombain.TunnelDns
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.isIpAddress
 import io.nekohasekai.sagernet.ktx.mkPort
@@ -38,8 +39,6 @@ import moe.matsuri.nb4a.proxy.shadowtls.buildSingBoxOutboundShadowTLSBean
 import moe.matsuri.nb4a.utils.JavaUtil.gson
 import moe.matsuri.nb4a.utils.Util
 import moe.matsuri.nb4a.utils.listByLineOrComma
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-
 const val TAG_MIXED = "mixed-in"
 
 const val TAG_PROXY = "proxy"
@@ -137,8 +136,10 @@ fun buildConfig(
     val bind = if (!forTest && DataStore.allowAccess) "0.0.0.0" else LOCALHOST
     val remoteDns = DataStore.remoteDns.split("\n")
         .mapNotNull { dns -> dns.trim().takeIf { it.isNotBlank() && !it.startsWith("#") } }
+        .map { TunnelDns.remoteAddress(it) }
     val directDNS = DataStore.directDns.split("\n")
         .mapNotNull { dns -> dns.trim().takeIf { it.isNotBlank() && !it.startsWith("#") } }
+        .map { TunnelDns.directAddress(it) }
     val enableDnsRouting = DataStore.enableDnsRouting
     val useFakeDns = DataStore.enableFakeDns && !forTest
     val needSniff = DataStore.trafficSniffing > 0
@@ -697,18 +698,6 @@ fun buildConfig(
             }
         }
 
-        remoteDns.forEach {
-            var address = it
-            if (address.contains("://")) {
-                address = address.substringAfter("://")
-            }
-            "https://$address".toHttpUrlOrNull()?.apply {
-                if (!host.isIpAddress()) {
-                    domainListDNSDirectForce.add("full:$host")
-                }
-            }
-        }
-
         dns.servers.add(DNSServerOptions().apply {
             address = "rcode://success"
             tag = "dns-block"
@@ -720,24 +709,36 @@ fun buildConfig(
             detour = TAG_DIRECT
         })
 
+        // Physical resolver for the proxy server's own name only. Not used for sites the user opens.
+        dns.servers.add(DNSServerOptions().apply {
+            address = TunnelDns.BOOTSTRAP
+            tag = "dns-bootstrap"
+            detour = TAG_DIRECT
+        })
+
         directDNS.firstOrNull().let {
+            val address = it ?: throw Exception("No direct DNS, check your settings!")
             dns.servers.add(DNSServerOptions().apply {
-                address = it ?: throw Exception("No direct DNS, check your settings!")
+                this.address = address
                 tag = "dns-direct"
-                detour = TAG_DIRECT
-                address_resolver = "dns-local"
+                // No detour: this resolver is reached through the tunnel, not the carrier.
+                if (!TunnelDns.hostIsIp(address)) address_resolver = "dns-bootstrap"
                 strategy = autoDnsDomainStrategy(SingBoxOptionsUtil.domainStrategy(tag))
             })
         }
 
         remoteDns.firstOrNull().let {
             // Always use direct DNS for urlTest
-            if (!forTest) dns.servers.add(DNSServerOptions().apply {
-                address = it ?: throw Exception("No remote DNS, check your settings!")
-                tag = "dns-remote"
-                address_resolver = "dns-direct"
-                strategy = autoDnsDomainStrategy(SingBoxOptionsUtil.domainStrategy(tag))
-            })
+            if (!forTest) {
+                val address = it ?: throw Exception("No remote DNS, check your settings!")
+                dns.servers.add(DNSServerOptions().apply {
+                    this.address = address
+                    tag = "dns-remote"
+                    // A hostname is resolved inside the tunnel (dns-direct), never on the carrier.
+                    if (!TunnelDns.hostIsIp(address)) address_resolver = "dns-direct"
+                    strategy = autoDnsDomainStrategy(SingBoxOptionsUtil.domainStrategy(tag))
+                })
+            }
         }
 
         dns.final_ = if (forTest) "dns-direct" else "dns-remote"
@@ -769,6 +770,13 @@ fun buildConfig(
             route.rules.add(0, Rule_DefaultOptions().apply {
                 port = listOf(53)
                 action = "hijack-dns"
+            })
+            // DoT (Android Private DNS and in-app resolvers). Port 53 is hijacked; 853 would
+            // otherwise leave as its own TLS session. Rejecting it forces a fallback to port 53.
+            route.rules.add(Rule_DefaultOptions().apply {
+                port = listOf(853)
+                network = listOf("tcp", "udp")
+                action = "reject"
             })
             if (DataStore.bypassLanInCore) {
                 route.rules.add(Rule_DefaultOptions().apply {
@@ -806,16 +814,16 @@ fun buildConfig(
                     disable_cache = true
                 })
             }
-            // avoid loopback
+            // avoid loopback: only an outbound resolving its own server address may use the carrier
             dns.rules.add(0, DNSRule_DefaultOptions().apply {
                 outbound = mutableListOf("any")
-                server = "dns-direct"
+                server = "dns-bootstrap"
             })
-            // force bypass (always top DNS rule)
+            // proxy server hostnames (always top DNS rule) — not the user's DoH name
             if (domainListDNSDirectForce.isNotEmpty()) {
                 dns.rules.add(0, DNSRule_DefaultOptions().apply {
                     makeSingBoxRule(domainListDNSDirectForce.toHashSet().toList())
-                    server = "dns-direct"
+                    server = "dns-bootstrap"
                 })
             }
         }
