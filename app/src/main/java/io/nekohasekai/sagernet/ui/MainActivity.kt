@@ -587,10 +587,11 @@ class MainActivity : ThemedActivity(),
             com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
                 .setTitle("Проверка SSH-ключа")
                 .setMessage(
-                    "Первое подключение к ${node.host}:${node.sshPort}.\n\n" +
-                    "Отпечаток ключа: $fingerprint\n\n" +
-                    "Сверьте его с отпечатком в панели или консоли хостинг-провайдера. " +
-                    "Подтверждайте только при полном совпадении. Если проверить не удалось — отклоните подключение."
+                    "Подключение к ${node.host}:${node.sshPort}.\n\n" +
+                    "Отпечаток ключа (OpenSSH SHA256):\n$fingerprint\n\n" +
+                    "Сверьте его с отпечатком в панели хостера — строка вида SHA256:…. " +
+                    "Подтверждайте только при полном совпадении. Пароль не отправляется, пока вы не подтвердите. " +
+                    "Если ключ уже сохранялся в старом формате MD5, подтвердите SHA256 один раз заново."
                 )
                 .setPositiveButton("Проверил, доверять") { _, _ -> answer(true) }
                 .setNegativeButton("Отклонить") { _, _ -> answer(false) }

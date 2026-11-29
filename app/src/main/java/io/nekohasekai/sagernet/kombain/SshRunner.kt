@@ -41,33 +41,55 @@ class SshRunner(
     private fun connect(): Session {
         val jsch = JSch()
         var approvedFingerprint: String? = null
+        var seenFingerprint: String? = null
         var hostKeyRejected = false
         var hostKeyChanged = false
+        var legacyPin = false
+        val gate = SshAuthGate(node.password)
+        var credentialsArmed = false
 
-        // JSch checks the server key during the SSH handshake, before user authentication.
-        // Never use StrictHostKeyChecking=no: that would expose passwords/private-key auth to a MITM.
+        fun armCredentials() {
+            if (credentialsArmed) return
+            credentialsArmed = true
+            // Only after the host key is accepted. JSch has not started userauth yet.
+            gate.accepted = true
+            if (node.privateKey.isNotBlank()) {
+                jsch.addIdentity(
+                    "kombain",
+                    node.privateKey.trim().toByteArray(),
+                    null,
+                    node.password.takeIf { it.isNotBlank() }?.toByteArray(),
+                )
+            }
+        }
+
+        // JSch calls this during the handshake, before user authentication.
+        // Credentials are attached only when the decision is ACCEPT.
         jsch.hostKeyRepository = object : HostKeyRepository {
             override fun check(host: String, key: ByteArray): Int {
-                val fingerprint = try {
-                    HostKey(host, key).getFingerPrint(jsch)
+                val presented = try {
+                    SshTrust.opensshSha256(key)
                 } catch (_: Exception) {
                     hostKeyChanged = true
                     return HostKeyRepository.CHANGED
                 }
-
-                if (node.hostKey.isNotBlank()) {
-                    if (node.hostKey == fingerprint) return HostKeyRepository.OK
-                    hostKeyChanged = true
-                    return HostKeyRepository.CHANGED
+                seenFingerprint = presented
+                legacyPin = node.hostKey.isNotBlank() && !node.hostKey.startsWith(SshTrust.PREFIX)
+                when (SshTrust.decide(node.hostKey, presented, approveHostKey)) {
+                    SshTrust.Decision.ACCEPT -> {
+                        approvedFingerprint = presented
+                        armCredentials()
+                        return HostKeyRepository.OK
+                    }
+                    SshTrust.Decision.CHANGED -> {
+                        hostKeyChanged = true
+                        return HostKeyRepository.CHANGED
+                    }
+                    SshTrust.Decision.REJECT -> {
+                        hostKeyRejected = true
+                        return HostKeyRepository.NOT_INCLUDED
+                    }
                 }
-
-                if (approveHostKey(fingerprint)) {
-                    approvedFingerprint = fingerprint
-                    return HostKeyRepository.OK
-                }
-
-                hostKeyRejected = true
-                return HostKeyRepository.NOT_INCLUDED
             }
 
             override fun add(hostkey: HostKey, ui: UserInfo) = Unit
@@ -78,12 +100,9 @@ class SshRunner(
             override fun getHostKey(host: String, type: String): Array<HostKey> = emptyArray()
         }
 
-        if (node.privateKey.isNotBlank()) {
-            jsch.addIdentity("kombain", node.privateKey.trim().toByteArray(), null,
-                node.password.takeIf { it.isNotBlank() }?.toByteArray())
-        }
         val s = jsch.getSession(node.user.ifBlank { "root" }, node.host.trim(), node.sshPort)
-        if (node.password.isNotBlank() && node.privateKey.isBlank()) s.setPassword(node.password)
+        // Do not call setPassword: the password is released by [gate] only after acceptance.
+        s.userInfo = gate
         s.setConfig("StrictHostKeyChecking", "yes")
         s.setConfig("PreferredAuthentications", "publickey,keyboard-interactive,password")
         s.setServerAliveInterval(15_000)
@@ -93,8 +112,10 @@ class SshRunner(
         } catch (e: Exception) {
             val m = e.message.orEmpty()
             val reason = when {
+                hostKeyRejected && legacyPin ->
+                    "Нужно заново подтвердить ключ сервера: отпечаток теперь SHA256, как в панели хостера. Откройте сервер в приложении и сверьте его."
                 hostKeyRejected -> "Подтверждение SSH-ключа отклонено. Подключение остановлено."
-                hostKeyChanged -> "Ключ SSH-сервера изменился. Подключение остановлено; проверьте сервер отдельно."
+                hostKeyChanged -> "Ключ SSH-сервера изменился (${seenFingerprint ?: "неизвестный отпечаток"}). Подключение остановлено; проверьте сервер отдельно."
                 m.contains("Auth fail", true) || m.contains("auth", true) -> "Неверный логин, пароль или ключ"
                 m.contains("timeout", true) -> "Сервер не отвечает (проверьте IP и SSH-порт)"
                 m.contains("refused", true) -> "Порт SSH закрыт (проверьте SSH-порт)"
@@ -104,13 +125,8 @@ class SshRunner(
             throw IllegalStateException(reason)
         }
 
-        val fingerprint = s.hostKey.getFingerPrint(jsch)
-        if (node.hostKey.isBlank()) {
-            // This value was approved inside HostKeyRepository.check(), before SSH authentication.
-            if (approvedFingerprint != fingerprint) {
-                s.disconnect()
-                throw IllegalStateException("Не удалось подтвердить SSH-ключ сервера. Подключение остановлено.")
-            }
+        val fingerprint = approvedFingerprint
+        if (fingerprint != null && node.hostKey != fingerprint) {
             node.hostKey = fingerprint
             ServerStore.upsert(node)
             log("SSH-ключ сервера подтверждён и сохранён: $fingerprint")
