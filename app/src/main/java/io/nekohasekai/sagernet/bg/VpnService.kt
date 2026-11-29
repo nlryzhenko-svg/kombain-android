@@ -95,13 +95,12 @@ class VpnService : BaseVpnService(),
         val builder = Builder().setConfigureIntent(SagerNet.configureIntent(this))
             .setSession(getString(R.string.app_name))
             .setMtu(DataStore.mtu)
-        val ipv6Mode = DataStore.ipv6Mode
 
         // address
         builder.addAddress(PRIVATE_VLAN4_CLIENT, 30)
-        if (ipv6Mode != IPv6Mode.DISABLE) {
-            builder.addAddress(PRIVATE_VLAN6_CLIENT, 126)
-        }
+        // Always own an IPv6 address. With IPv6 "off" the packets are still captured and then
+        // rejected in sing-box, so they cannot leave through the carrier interface.
+        builder.addAddress(PRIVATE_VLAN6_CLIENT, 126)
         builder.addDnsServer(PRIVATE_VLAN4_ROUTER)
 
         // route
@@ -113,14 +112,11 @@ class VpnService : BaseVpnService(),
             builder.addRoute(PRIVATE_VLAN4_ROUTER, 32)
             builder.addRoute(FAKEDNS_VLAN4_CLIENT, 15)
             // https://issuetracker.google.com/issues/149636790
-            if (ipv6Mode != IPv6Mode.DISABLE) {
-                builder.addRoute("2000::", 3)
-            }
+            // 2000::/3 is the public IPv6 range; LAN stays on the physical network when bypassLan is on.
+            builder.addRoute("2000::", 3)
         } else {
             builder.addRoute("0.0.0.0", 0)
-            if (ipv6Mode != IPv6Mode.DISABLE) {
-                builder.addRoute("::", 0)
-            }
+            builder.addRoute("::", 0)
         }
 
         updateUnderlyingNetwork(builder)
