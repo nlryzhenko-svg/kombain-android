@@ -106,7 +106,8 @@ object Deployer {
         "--name", n.name.trim(),
         "--fp", n.fp, "--antifreeze", if (n.antifreeze) "1" else "0",
         "--sni-rotation", if (n.sniRotation) "1" else "0", "--hop", if (n.hop) "1" else "0",
-    ) + (if (n.dest.isNotBlank()) listOf("--dest", n.dest) else emptyList()) + extra
+    ) + (if (n.shareSub) listOf("--with-sub") else emptyList()) +
+        (if (n.dest.isNotBlank()) listOf("--dest", n.dest) else emptyList()) + extra
 
     /** Keeps the stored node in step with what the server reports (protocols, ports). */
     private fun syncInfo(node: ServerNode, json: JSONObject) {

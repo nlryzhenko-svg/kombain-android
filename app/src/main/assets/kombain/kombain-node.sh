@@ -3,7 +3,7 @@
 # and a Telegram MTProto proxy (mtg, FakeTLS) on Debian/Ubuntu. No domain needed.
 #
 #   kombain-node.sh enable-bridge          (a Russian entry for this working single server, keys untouched)
-#   kombain-node.sh install  --host IP [--role single|entry] [--protocols vless,xhttp,hy2,tuic]
+#   kombain-node.sh install  --host IP [--role single|entry] [--protocols vless] [--with-sub]
 #                            [--sni www.microsoft.com] [--port 443] [--xh-port 8443] [--hy-port 443]
 #                            [--tuic-port 8443] [--tg-port 9443] [--sd-port 8880] [--name "Мой сервер"] [--user "Телефон"]
 #                            [--bridge] [--exit-link vless://...]
@@ -1098,8 +1098,8 @@ check_ports() {
 }
 
 cmd_install() {
-  ROLE=single; HOST=""; PROTOCOLS="vless,xhttp,hy2"; SNI="www.microsoft.com"; PORT=443; HY_PORT=443
-  XH_PORT=8443; TUIC_PORT=8443; TG_PORT=9443; TG_SECRET=""; DEST=""; SUB_PORT=$((20000 + RANDOM % 40000))
+  ROLE=single; HOST=""; PROTOCOLS="vless"; SNI="www.microsoft.com"; PORT=443; HY_PORT=443
+  XH_PORT=8443; TUIC_PORT=8443; TG_PORT=9443; TG_SECRET=""; DEST=""; SUB_PORT=""
   SD_PORT=8880; SD_PUB=""; SD_MPRIV=""
   NAME="DAK"; local first_user="Телефон" bridge=0 exit_link="" hop=0
   FP=firefox; ANTIFREEZE=1; SNI_ROT=1; SNI_ALTS=""; HY_HOP=""
@@ -1117,6 +1117,7 @@ cmd_install() {
       --sd-port) SD_PORT=$2; shift 2 ;;
       --dest) DEST=$2; shift 2 ;;
       --sub-port) SUB_PORT=$2; shift 2 ;;
+      --with-sub) SUB_PORT=$((20000 + RANDOM % 40000)); shift ;;
       --name) NAME=$2; shift 2 ;;
       --user) first_user=$2; shift 2 ;;
       --bridge) bridge=1; shift ;;
@@ -1139,6 +1140,7 @@ cmd_install() {
   fi
   step "Сервер: $(. /etc/os-release 2>/dev/null; echo "${PRETTY_NAME:-Linux}"), $(uname -m)"
   install_packages
+  maybe_pick_neighbour
   download_binaries
   mkdir -p "$KB_DIR"; chmod 700 "$KB_DIR"
   gen_keys
@@ -1397,6 +1399,30 @@ check_site() { # name host:port
   out=$(timeout 8 openssl s_client -connect "$target" -servername "$1" -tls1_3 -alpn h2 $verify </dev/null 2>/dev/null | tr -d '\0') \
     || die "сайт $1 не отвечает по TLS 1.3 с сервера или у него неверный сертификат — выберите другой"
   echo "$out" | grep -q "ALPN protocol: h2" || die "сайт $1 не поддерживает HTTP/2 — для маскировки он не годится, выберите другой"
+}
+
+# When the user did not pin a neighbour (DEST empty), mask Reality as a real site on the same /24.
+maybe_pick_neighbour() {
+  [ -n "${DEST:-}" ] && return 0
+  step "Ищу соседний сайт для маскировки Reality (до минуты)"
+  local ip net tmp a d ms
+  ip=$HOST
+  [[ $ip =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || ip=$(getent ahostsv4 "$HOST" 2>/dev/null | awk 'NR==1 {print $1}')
+  [[ $ip =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || { step "Не удалось узнать IPv4 — остаётся $SNI"; return 0; }
+  net=${ip%.*}
+  [ "$KB_TEST" = 1 ] && [ -n "${KB_SCAN_NET:-}" ] && net=$KB_SCAN_NET
+  tmp=$(mktemp)
+  export -f probe_site
+  seq 1 254 | grep -vx "${ip##*.}" | xargs -P 48 -I{} bash -c 'probe_site "$1"' _ "$net.{}" > "$tmp" 2>/dev/null || true
+  read -r a d ms < <(sort -k2,2 -u "$tmp" | sort -k3,3n | head -1) || true
+  rm -f "$tmp"
+  if [ -n "${d:-}" ]; then
+    SNI=$d
+    DEST="$a:443"
+    step "Маскировка: $SNI ($DEST)"
+  else
+    step "Соседний сайт не нашёлся — остаётся $SNI"
+  fi
 }
 
 cmd_find_sni() {

@@ -688,7 +688,7 @@
     <string name="srv_title">Мои серверы</string>
     <string name="srv_new">Поднять сервер</string>
     <string name="srv_hero_title">Свой VPN-сервер</string>
-    <string name="srv_hero_text">Нужен только VPS с Debian или Ubuntu и доступ по SSH. DAK сам поставит VLESS Reality, XHTTP, Hysteria2, TUIC, Sudoku и прокси для Telegram, настроит и добавит профили. Свой домен не нужен.</string>
+    <string name="srv_hero_text">Нужен только VPS с Debian или Ubuntu и доступ по SSH. По умолчанию DAK ставит только VLESS Reality на порту 443 и сам подбирает соседний сайт для маскировки. XHTTP, Hysteria2, TUIC, Sudoku, Telegram и подписку на высоком порту можно включить отдельно. Свой домен не нужен.</string>
     <string name="srv_list_title">Ваши серверы</string>
     <string name="srv_empty">Пока нет серверов, поднятых через DAK.</string>
     <string name="srv_busy">Дождитесь окончания текущей операции</string>
@@ -735,7 +735,7 @@
     <string name="srv_p_hy2">Hysteria2 — быстрый на плохих сетях (UDP)</string>
     <string name="srv_vless_port">Порт VLESS (TCP)</string>
     <string name="srv_hy_port">Порт Hysteria2 (UDP)</string>
-    <string name="srv_note">DAK зайдёт на сервер по SSH, скачает Xray, Hysteria2, sing-box (для TUIC) и mtg (для Telegram) с GitHub, создаст ключи, откроет порты и запустит службы. Выбранные порты должны быть свободны (не заняты сайтом или другим VPN). Пароль хранится на телефоне в зашифрованном виде.</string>
+    <string name="srv_note">DAK зайдёт на сервер по SSH и поставит то, что отмечено. По умолчанию это только VLESS Reality на порту 443: сайт маскировки DAK выбирает среди соседних адресов. Остальные протоколы и подписка на высоком порту выключены, пока вы их не включите. Пароль хранится на телефоне в зашифрованном виде.</string>
     <string name="srv_install">Установить</string>
     <string name="srv_err_host">Укажите IP или домен</string>
     <string name="srv_err_auth">Нужен пароль или ключ SSH</string>
@@ -936,6 +936,7 @@
     </string-array>
     <string name="kh_kbRouteMode">«Весь трафик» — всё идёт через сервер. «Только заблокированное в РФ» — через VPN идут только заблокированные в России сайты и сервисы (YouTube, Instagram, Discord, ChatGPT, Telegram и тысячи других), всё остальное — напрямую: банки и Госуслуги видят российский IP, скорость выше, трафика на сервере уходит меньше. Список (около 75 тысяч доменов и адреса заблокированных сетей) от проекта runetfreedom, DAK обновляет его раз в день.</string>
     <string name="srv_p_tg">Прокси для Telegram — Telegram работает и без VPN (MTProto, маскировка под сайт)</string>
+    <string name="srv_p_sub">Ссылка-подписка на отдельном высоком порту. Выключено: лишний открытый порт палит сервер. Включить можно и позже, в карточке пользователя.</string>
     <string name="srv_tg_port">Порт Telegram (TCP)</string>
     <string name="srv_err_vpn_proto">Выберите хотя бы один VPN-протокол</string>
     <string name="srv_tg_title">Прокси для Telegram</string>

@@ -138,6 +138,7 @@ class ServerWizardFragment : ToolbarFragment(R.layout.layout_server_wizard) {
             snackbar(R.string.srv_err_vpn_proto).show(); return
         }
         val withTg = view.findViewById<CheckBox>(R.id.p_tg).isChecked
+        val withSub = view.findViewById<CheckBox>(R.id.p_sub).isChecked
         val vPort = view.findViewById<EditText>(R.id.port_vless).text.toString().toIntOrNull() ?: 443
         val hPort = view.findViewById<EditText>(R.id.port_hy).text.toString().toIntOrNull() ?: 443
         val xPort = view.findViewById<EditText>(R.id.port_xhttp).text.toString().toIntOrNull() ?: 8443
@@ -151,7 +152,8 @@ class ServerWizardFragment : ToolbarFragment(R.layout.layout_server_wizard) {
 
         attachExit?.let { exit ->
             val entryNode = readNode(entry, getString(R.string.srv_default_entry)) ?: return
-            entryNode.protocols = protos.joinToString(","); entryNode.vpnPort = vPort; entryNode.hyPort = hPort
+            entryNode.protocols = protos.joinToString(","); entryNode.shareSub = withSub
+            entryNode.vpnPort = vPort; entryNode.hyPort = hPort
             entryNode.xhPort = xPort; entryNode.tuicPort = tPort; entryNode.tgPort = gPort
             if (withTg) entryNode.protocols += ",tg"
             Deployer.attachEntry(exit, entryNode)
@@ -159,11 +161,13 @@ class ServerWizardFragment : ToolbarFragment(R.layout.layout_server_wizard) {
             return
         }
         val mainNode = readNode(main, if (cascade) getString(R.string.srv_default_exit) else getString(R.string.srv_default_single)) ?: return
-        mainNode.protocols = protos.joinToString(","); mainNode.vpnPort = vPort; mainNode.hyPort = hPort
+        mainNode.protocols = protos.joinToString(","); mainNode.shareSub = withSub
+        mainNode.vpnPort = vPort; mainNode.hyPort = hPort
         mainNode.xhPort = xPort; mainNode.tuicPort = tPort; mainNode.tgPort = gPort
         if (cascade) {
             val entryNode = readNode(entry, getString(R.string.srv_default_entry)) ?: return
-            entryNode.protocols = mainNode.protocols; entryNode.vpnPort = vPort; entryNode.hyPort = hPort
+            entryNode.protocols = mainNode.protocols; entryNode.shareSub = withSub
+            entryNode.vpnPort = vPort; entryNode.hyPort = hPort
             entryNode.xhPort = xPort; entryNode.tuicPort = tPort; entryNode.tgPort = gPort
             // Telegram connects to the entry node (in Russia); it forwards to the exit
             if (withTg) entryNode.protocols += ",tg"

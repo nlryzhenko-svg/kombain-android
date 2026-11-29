@@ -26,7 +26,9 @@ data class ServerNode(
     var role: String = "single",
     /** for an entry node: id of its exit node */
     var exitId: String = "",
-    var protocols: String = "vless,hy2",
+    var protocols: String = "vless",
+    /** high-port HTTPS subscription; off unless the user asks for it */
+    var shareSub: Boolean = false,
     var sni: String = "",
     /** Reality target when a neighbour site was picked ("ip:443"); empty = the site itself */
     var dest: String = "",
@@ -75,7 +77,7 @@ data class ServerNode(
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("name", name); put("host", host); put("sshPort", sshPort); put("user", user)
         put("password", password); put("privateKey", privateKey); put("role", role); put("exitId", exitId)
-        put("protocols", protocols); put("sni", sni); put("dest", dest); put("vpnPort", vpnPort); put("hyPort", hyPort)
+        put("protocols", protocols); put("shareSub", shareSub); put("sni", sni); put("dest", dest); put("vpnPort", vpnPort); put("hyPort", hyPort)
         put("xhPort", xhPort); put("tuicPort", tuicPort); put("tgPort", tgPort); put("sdPort", sdPort); put("tgLink", tgLink); put("autoPorts", autoPorts)
         put("fp", fp); put("antifreeze", antifreeze); put("sniRotation", sniRotation); put("hop", hop)
         put("sniAlts", sniAlts); put("hyHop", hyHop)
@@ -91,7 +93,8 @@ data class ServerNode(
             sshPort = o.optInt("sshPort", 22), user = o.optString("user", "root"),
             password = o.optString("password"), privateKey = o.optString("privateKey"),
             role = o.optString("role", "single"), exitId = o.optString("exitId"),
-            protocols = o.optString("protocols", "vless,hy2"), sni = o.optString("sni"), dest = o.optString("dest"),
+            protocols = o.optString("protocols", "vless,hy2"), shareSub = o.optBoolean("shareSub", false),
+            sni = o.optString("sni"), dest = o.optString("dest"),
             vpnPort = o.optInt("vpnPort", 443), hyPort = o.optInt("hyPort", 443),
             xhPort = o.optInt("xhPort", 8443), tuicPort = o.optInt("tuicPort", 8443),
             tgPort = o.optInt("tgPort", 9443), sdPort = o.optInt("sdPort", 8880), tgLink = o.optString("tgLink"), autoPorts = o.optInt("autoPorts", 0),

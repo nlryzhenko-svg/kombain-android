@@ -1,11 +1,9 @@
 name: Android CI APK
 
+# Только pull_request. Push в ту же ветку запускал вторую копию и вместе со стеком
+# упирался в 429 Maven Central на :logic:test.
 on:
   pull_request:
-  push:
-    branches:
-      - fix/android-ci-ssh-2026-11
-      - cursor/**
 
 permissions:
   contents: read
@@ -30,7 +28,16 @@ jobs:
           java-version: '21'
 
       - name: Unit tests
-        run: ./gradlew :logic:test --no-daemon
+        run: |
+          set -uo pipefail
+          for attempt in 1 2 3 4 5; do
+            if ./gradlew :logic:test --no-daemon; then
+              exit 0
+            fi
+            echo "Gradle не собрался (попытка ${attempt}/5). Если это 429 от Maven Central, жду и повторяю."
+            sleep $((attempt * 20))
+          done
+          exit 1
 
   build:
     name: Build unsigned test APK
