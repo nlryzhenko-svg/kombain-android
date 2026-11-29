@@ -89,6 +89,7 @@ jobs:
       - name: Build APK (unsigned test artifact)
         env:
           ALLOW_UNSIGNED_APK: '1'
+          GH_TOKEN: ${{ github.token }}
         run: bash buildScript/ci-apk.sh
 
       - name: Upload APK

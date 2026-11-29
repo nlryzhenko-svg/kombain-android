@@ -22,29 +22,36 @@ fi
 workdir=$(mktemp -d)
 trap 'rm -rf "$workdir"' EXIT
 
-if command -v gh >/dev/null 2>&1; then
-  if [[ -z "$tag" ]]; then
-    tag=$(gh release view -R klzgrad/naiveproxy --json tagName -q .tagName)
-  fi
-  echo "NaiveProxy $tag"
-  gh release download "$tag" -R klzgrad/naiveproxy -p '*plugin*.apk' -D "$workdir"
+# GitHub Actions has `gh` but it exits 4 unless GH_TOKEN is set. Use the API with curl
+# and the token when the workflow provides one (public release, contents: read is enough).
+token="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
+auth=()
+if [[ -n "$token" ]]; then
+  auth=(-H "Authorization: Bearer $token")
+fi
+if [[ -n "$tag" ]]; then
+  api="https://api.github.com/repos/klzgrad/naiveproxy/releases/tags/${tag}"
 else
-  api=https://api.github.com/repos/klzgrad/naiveproxy/releases/latest
-  [[ -n "$tag" ]] && api=https://api.github.com/repos/klzgrad/naiveproxy/releases/tags/$tag
-  echo "NaiveProxy via $api"
-  curl -fsSL -H "Accept: application/vnd.github+json" -H "User-Agent: DAK" "$api" -o "$workdir/release.json"
-  python3 - "$workdir" <<'PY'
-import json, os, sys, urllib.request
+  api="https://api.github.com/repos/klzgrad/naiveproxy/releases/latest"
+fi
+echo "NaiveProxy via $api"
+curl -fsSL "${auth[@]}" -H "Accept: application/vnd.github+json" -H "User-Agent: DAK" "$api" -o "$workdir/release.json"
+python3 - "$workdir" <<'PY'
+import json, os, sys
 work = sys.argv[1]
 rel = json.load(open(os.path.join(work, "release.json")))
-for asset in rel.get("assets", []):
-    name = asset["name"]
-    if "plugin" in name and name.endswith(".apk"):
-        dest = os.path.join(work, name)
-        urllib.request.urlretrieve(asset["browser_download_url"], dest)
-        print("downloaded", name)
+print(rel.get("tag_name", ""))
+with open(os.path.join(work, "assets.txt"), "w") as out:
+    for asset in rel.get("assets", []):
+        name = asset["name"]
+        if "plugin" in name and name.endswith(".apk"):
+            out.write(asset["browser_download_url"] + "\t" + name + "\n")
 PY
-fi
+while IFS=$'\t' read -r url name; do
+  [[ -n "$url" ]] || continue
+  echo "download $name"
+  curl -fL --retry 5 --retry-delay 2 "${auth[@]}" -A DAK -o "$workdir/$name" "$url"
+done < "$workdir/assets.txt"
 
 found=0
 shopt -s nullglob
