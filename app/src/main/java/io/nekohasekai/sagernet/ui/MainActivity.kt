@@ -460,10 +460,23 @@ class MainActivity : ThemedActivity(),
             }
             val currentId = DataStore.selectedProxy
             val profiles = io.nekohasekai.sagernet.kombain.AutoPick.groupOf(currentId)
-            val result = runCatching {
-                io.nekohasekai.sagernet.kombain.AutoPick.test(profiles)
+            val current = profiles.filter { it.id == currentId }
+            val first = runCatching {
+                io.nekohasekai.sagernet.kombain.AutoPick.test(
+                    if (current.isNotEmpty()) current else profiles.take(1),
+                    concurrent = 1, pauseMs = 0, stopAfterAlive = 1,
+                )
             }.getOrNull()
-            val chosen = result?.let { io.nekohasekai.sagernet.kombain.AutoPick.choose(it, currentId) }
+            var chosen = first?.let { io.nekohasekai.sagernet.kombain.AutoPick.choose(it, currentId) }
+            if (chosen == null && profiles.size > 1) {
+                val rest = profiles.filter { it.id != currentId }.take(2)
+                val second = runCatching {
+                    io.nekohasekai.sagernet.kombain.AutoPick.test(
+                        rest, concurrent = 1, pauseMs = 800, stopAfterAlive = 1,
+                    )
+                }.getOrNull()
+                chosen = second?.let { io.nekohasekai.sagernet.kombain.AutoPick.choose(it, currentId) }
+            }
             if (chosen != null && chosen.id != currentId) {
                 DataStore.selectedProxy = chosen.id
                 ProfileManager.postUpdate(currentId)
