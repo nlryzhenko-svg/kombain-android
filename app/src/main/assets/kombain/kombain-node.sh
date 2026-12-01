@@ -26,7 +26,7 @@
 #   kombain-node.sh harden [--antifreeze on|off] [--fp firefox|edge|chrome|safari|ios|android|360|qq|random|randomized]
 #                          [--sni-rotation on|off] [--hop on|off]
 #                          protection against DPI «freezes» (ТСПУ):
-#                            antifreeze   — XHTTP: VLESS Encryption + Vision, stream-one, at most 2 connections (XMUX)
+#                            antifreeze   — VLESS Encryption on the main Reality port (and on XHTTP, if it is on)
 #                            fp           — browser TLS fingerprint in the links
 #                            sni-rotation — 2–3 names of the masking site; Kombain spreads connections over them
 #                            hop          — Hysteria2 port hopping over a range of 1000 UDP ports
@@ -113,6 +113,7 @@ load_state() {
   DOMAIN=${DOMAIN:-}; NV_PORT=${NV_PORT:-0}; AT_PORT=${AT_PORT:-0}
   CDN_HOST=${CDN_HOST:-}; CDN_PORT=${CDN_PORT:-0}; CDN_PATH=${CDN_PATH:-}
   HOST6=${HOST6:-}; HOST6_ADDED=${HOST6_ADDED:-}
+  EXIT_ENC=${EXIT_ENC:-none}
   # servers that got their bridge before it had a port of its own keep it on the VLESS port
   BRIDGE_PORT=${BRIDGE_PORT:-}
   [ -n "${BRIDGE_UUID-}" ] && [ -z "$BRIDGE_PORT" ] && BRIDGE_PORT=$PORT
@@ -123,7 +124,7 @@ save_state() {
   mkdir -p "$KB_DIR"; chmod 700 "$KB_DIR"
   {
     for v in ROLE HOST PROTOCOLS SNI PORT XH_PORT XH_PATH HY_PORT TUIC_PORT TG_PORT TG_SECRET DEST SUB_PORT AUTO_PORTS FP ANTIFREEZE XH_DEC XH_ENC SNI_ROT SNI_ALTS HY_HOP SD_PORT SD_PUB SD_MPRIV DOMAIN NV_PORT AT_PORT CDN_HOST CDN_PORT CDN_PATH HOST6 HOST6_ADDED BRIDGE_PORT NAME PRIV PUB SID HY_OBFS BRIDGE_UUID \
-             EXIT_ADDR EXIT_PORT EXIT_UUID EXIT_FLOW EXIT_SNI EXIT_PBK EXIT_SID EXIT_FP; do
+             EXIT_ADDR EXIT_PORT EXIT_UUID EXIT_FLOW EXIT_SNI EXIT_PBK EXIT_SID EXIT_FP EXIT_ENC; do
       printf "%s=%q\n" "$v" "${!v-}"
     done
   } > "$(state_file)"
@@ -134,6 +135,16 @@ has_proto() { case ",$PROTOCOLS," in *",$1,"*) return 0 ;; *) return 1 ;; esac; 
 
 urlenc() { python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$1" 2>/dev/null \
   || printf '%s' "$1" | od -An -tx1 | tr -d ' \n' | sed 's/../%&/g'; }
+urldec() { python3 -c 'import sys,urllib.parse;print(urllib.parse.unquote(sys.argv[1]), end="")' "$1" 2>/dev/null || printf '%s' "$1"; }
+
+# Inner VLESS Encryption for the main Reality listener. The keys are the same pair XHTTP uses.
+# encryption=none leaves a recognizable VLESS header after the handshake, and TSPU freezes that flow.
+vless_dec() {
+  if [ "${ANTIFREEZE:-0}" = 1 ] && [ -n "${XH_DEC:-}" ]; then printf '%s' "$XH_DEC"; else printf '%s' none; fi
+}
+vless_enc_q() {
+  if [ "${ANTIFREEZE:-0}" = 1 ] && [ -n "${XH_ENC:-}" ]; then urlenc "$XH_ENC"; else printf '%s' none; fi
+}
 
 rand_hex() { openssl rand -hex "$1"; }
 hex_str() { printf '%s' "$1" | od -An -tx1 | tr -d ' \n'; }
@@ -404,6 +415,8 @@ parse_exit_link() { # vless://uuid@host:port?query#name
   EXIT_PORT=${rest##*:}; EXIT_ADDR=${rest%:*}; EXIT_ADDR=${EXIT_ADDR#[}; EXIT_ADDR=${EXIT_ADDR%]}
   getq() { echo "$q" | tr '&' '\n' | awk -F= -v k="$1" '$1==k {print $2; exit}'; }
   EXIT_FLOW=$(getq flow); EXIT_SNI=$(getq sni); EXIT_PBK=$(getq pbk); EXIT_SID=$(getq sid); EXIT_FP=$(getq fp)
+  EXIT_ENC=$(urldec "$(getq encryption)")
+  [ -n "$EXIT_ENC" ] || EXIT_ENC=none
   EXIT_FP=$(fp_fix "${EXIT_FP:-chrome}")
   [ -n "$EXIT_UUID" ] && [ -n "$EXIT_PBK" ] && [ -n "$EXIT_SNI" ] || die "в ссылке выходной ноды не хватает данных Reality"
 }
@@ -434,8 +447,10 @@ render_xray() {
     "${KB_REALITY_TARGET:-${DEST:-$SNI:443}}" "$names" "$PRIV" "$SID")
   local sniff='"sniffing":{"enabled":true,"destOverride":["http","tls","quic"],"routeOnly":true}'
   # the main VLESS inbound always exists: entry nodes and the bridge use it
-  vless_in=$(printf '{"tag":"vless-in","listen":"%s","port":%s,"protocol":"vless","settings":{"clients":[%s],"decryption":"none"},"streamSettings":{"network":"raw",%s},%s}' \
-    "$(listen_all)" "$PORT" "$(json_clients xtls-rprx-vision)" "$reality" "$sniff")
+  # antifreeze puts VLESS Encryption here, not only on the optional XHTTP port
+  local vdec; vdec=$(json_str "$(vless_dec)")
+  vless_in=$(printf '{"tag":"vless-in","listen":"%s","port":%s,"protocol":"vless","settings":{"clients":[%s],"decryption":"%s"},"streamSettings":{"network":"raw",%s},%s}' \
+    "$(listen_all)" "$PORT" "$(json_clients xtls-rprx-vision)" "$vdec" "$reality" "$sniff")
   if has_proto xhttp; then
     # «против заморозки»: VLESS Encryption + Vision inside XHTTP (the client also uses stream-one and XMUX)
     local xh_flow="" xh_dec=none xh_mode=auto
@@ -446,8 +461,8 @@ render_xray() {
   local bridge_in=""
   if [ -n "${BRIDGE_UUID-}" ] && [ -n "${BRIDGE_PORT:-}" ] && [ "$BRIDGE_PORT" != "$PORT" ]; then
     # the Russian entry reaches this server on a port of its own: the users' ports can change freely
-    bridge_in=$(printf ',{"tag":"bridge-in","listen":"%s","port":%s,"protocol":"vless","settings":{"clients":[{"id":"%s","flow":"xtls-rprx-vision","email":"kombain-bridge"}],"decryption":"none"},"streamSettings":{"network":"raw",%s},%s}' \
-      "$(listen_all)" "$BRIDGE_PORT" "$BRIDGE_UUID" "$reality" "$sniff")
+    bridge_in=$(printf ',{"tag":"bridge-in","listen":"%s","port":%s,"protocol":"vless","settings":{"clients":[{"id":"%s","flow":"xtls-rprx-vision","email":"kombain-bridge"}],"decryption":"%s"},"streamSettings":{"network":"raw",%s},%s}' \
+      "$(listen_all)" "$BRIDGE_PORT" "$BRIDGE_UUID" "$vdec" "$reality" "$sniff")
   fi
   local cdn_in=""
   if has_proto cdn && [ -n "$CDN_PATH" ]; then
@@ -460,8 +475,9 @@ render_xray() {
   fi
   if [ "$ROLE" = entry ]; then
     outbound_main="to-exit"
-    extra_out=$(printf ',{"tag":"to-exit","protocol":"vless","settings":{"vnext":[{"address":"%s","port":%s,"users":[{"id":"%s","encryption":"none","flow":"%s"}]}]},"streamSettings":{"network":"raw","security":"reality","realitySettings":{"serverName":"%s","fingerprint":"%s","publicKey":"%s","shortId":"%s"}}}' \
-      "$EXIT_ADDR" "$EXIT_PORT" "$EXIT_UUID" "${EXIT_FLOW:-xtls-rprx-vision}" "$EXIT_SNI" "$EXIT_FP" "$EXIT_PBK" "$EXIT_SID")
+    local eenc; eenc=$(json_str "${EXIT_ENC:-none}")
+    extra_out=$(printf ',{"tag":"to-exit","protocol":"vless","settings":{"vnext":[{"address":"%s","port":%s,"users":[{"id":"%s","encryption":"%s","flow":"%s"}]}]},"streamSettings":{"network":"raw","security":"reality","realitySettings":{"serverName":"%s","fingerprint":"%s","publicKey":"%s","shortId":"%s"}}}' \
+      "$EXIT_ADDR" "$EXIT_PORT" "$EXIT_UUID" "$eenc" "${EXIT_FLOW:-xtls-rprx-vision}" "$EXIT_SNI" "$EXIT_FP" "$EXIT_PBK" "$EXIT_SID")
     if [ -f "$KB_SHARE/geosite.dat" ]; then
       ru_rules='{"type":"field","domain":["geosite:category-ru"],"outboundTag":"direct"},{"type":"field","ip":["geoip:ru"],"outboundTag":"direct"},'
     fi
@@ -974,7 +990,7 @@ user_links_v4() {
   [ -n "${SNI_ALTS:-}" ] && alts="&kbsni=$SNI_ALTS"
   if has_proto vless; then
     label=$(urlenc "$NAME · $name · VLESS")
-    echo "vless vless://$uuid@$h:$PORT?encryption=none&flow=xtls-rprx-vision&security=reality&sni=$SNI$alts&fp=$FP&pbk=$PUB&sid=$SID&type=tcp#$label"
+    echo "vless vless://$uuid@$h:$PORT?encryption=$(vless_enc_q)&flow=xtls-rprx-vision&security=reality&sni=$SNI$alts&fp=$FP&pbk=$PUB&sid=$SID&type=tcp#$label"
   fi
   if has_proto xhttp; then
     label=$(urlenc "$NAME · $name · XHTTP")
@@ -1032,7 +1048,7 @@ print_result() {
   done < "$(users_file)"
   local bridge=""
   if [ -n "${BRIDGE_UUID-}" ]; then
-    bridge="vless://$BRIDGE_UUID@$h:${BRIDGE_PORT:-$PORT}?encryption=none&flow=xtls-rprx-vision&security=reality&sni=$SNI&fp=$FP&pbk=$PUB&sid=$SID&type=tcp#bridge"
+    bridge="vless://$BRIDGE_UUID@$h:${BRIDGE_PORT:-$PORT}?encryption=$(vless_enc_q)&flow=xtls-rprx-vision&security=reality&sni=$SNI&fp=$FP&pbk=$PUB&sid=$SID&type=tcp#bridge"
   fi
   local tg=""
   if has_proto tg && [ -n "$TG_SECRET" ]; then tg="tg://proxy?server=$HOST&port=$TG_PORT&secret=$TG_SECRET"; fi
@@ -1684,8 +1700,8 @@ cmd_harden() {
   if [ -n "$af" ]; then
     ANTIFREEZE=$(onoff "$af")
     if [ "$ANTIFREEZE" = 1 ]; then
-      has_proto xhttp || step "XHTTP на этом сервере выключен — защита от заморозки включится вместе с ним"
       [ -n "$XH_DEC" ] || gen_vlessenc
+      [ -n "$XH_DEC" ] || die "не удалось включить шифрование VLESS"
     fi
   fi
   [ -n "$rot" ] && SNI_ROT=$(onoff "$rot")

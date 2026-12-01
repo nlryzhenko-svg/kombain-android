@@ -380,7 +380,7 @@ object Deployer {
         }
     }
 
-    /** Protection against DPI freezes: XHTTP hardening, TLS fingerprint, rotation of site names, port hopping. */
+    /** Protection against DPI freezes: VLESS Encryption on the main port, TLS fingerprint, rotation of site names, port hopping. */
     fun harden(node: ServerNode, antifreeze: Boolean, fp: String, sniRotation: Boolean, hop: Boolean, site: Pair<String, String>? = null) {
         if (!start("Защита от блокировок на ${node.name}")) return
         runOnDefaultDispatcher {

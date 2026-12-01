@@ -731,7 +731,7 @@
     <string name="srv_f_sni">Сайт для маскировки</string>
     <string name="srv_f_sni_help">Под него маскируется трафик. Должен открываться с сервера по HTTPS.</string>
     <string name="srv_protocols">Протоколы</string>
-    <string name="srv_p_vless">VLESS + Reality — основной, маскируется под обычный сайт</string>
+    <string name="srv_p_vless">VLESS + Reality на 443 — основной. Маскируется под соседний сайт, внутри включено шифрование VLESS</string>
     <string name="srv_p_hy2">Hysteria2 — быстрый на плохих сетях (UDP)</string>
     <string name="srv_vless_port">Порт VLESS (TCP)</string>
     <string name="srv_hy_port">Порт Hysteria2 (UDP)</string>
@@ -965,12 +965,12 @@
     <string name="srv_m_protect">Защита от блокировок…</string>
     <string name="srv_protect_apply">Применить</string>
     <string name="srv_protect_title">Защита от блокировок</string>
-    <string name="srv_af_title">Против «заморозки» (XHTTP)</string>
-    <string name="srv_af_hint">Шифрование VLESS Encryption внутри XHTTP, один долгий поток (stream-one) и не больше двух соединений — ТСПУ не видит пачку рукопожатий и характерный объём данных.</string>
-    <string name="srv_af_no_xhttp">На этом сервере нет XHTTP — включите его при установке, чтобы пользоваться защитой от заморозки.</string>
+    <string name="srv_af_title">Против «заморозки»</string>
+    <string name="srv_af_hint">На основном VLESS Reality (порт 443) включается VLESS Encryption: после рукопожатия не видно обычный VLESS, и поток сложнее заморозить. Если включён XHTTP, то же шифрование плюс один долгий поток и не больше двух соединений. Отпечаток браузера при этом остаётся библиотечным, не настоящим Chrome или Firefox.</string>
+    <string name="srv_af_no_xhttp">На этом сервере нет XHTTP — защита от заморозки всё равно работает на основном VLESS.</string>
     <string name="srv_fp_title">Отпечаток браузера</string>
     <string name="srv_fp_row">Отпечаток браузера: %s</string>
-    <string name="srv_fp_hint">Каким браузером притворяется VPN при TLS-рукопожатии. Сейчас лучше всего проходит Firefox; Chrome и Safari у ТСПУ под подозрением. Edge, Opera, Яндекс Браузер и Brave сделаны на Chromium — их отпечаток такой же, как у Chrome.</string>
+    <string name="srv_fp_hint">Каким браузером притворяется VPN при TLS-рукопожатии. Это отпечаток библиотеки, не живого браузера: внимательная проверка может его отличить. Сейчас лучше всего проходит Firefox; Chrome и Safari у ТСПУ под подозрением. Edge, Opera, Яндекс Браузер и Brave сделаны на Chromium — их отпечаток такой же, как у Chrome.</string>
     <string-array name="srv_fp_names">
         <item>Firefox — рекомендуется</item>
         <item>Chrome (Edge, Opera, Яндекс Браузер, Brave)</item>

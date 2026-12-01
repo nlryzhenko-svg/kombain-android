@@ -15,7 +15,7 @@ import io.nekohasekai.sagernet.ktx.onMainDispatcher
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 
 /**
- * «Защита от блокировок» of one server: XHTTP against freezes, the browser fingerprint,
+ * «Защита от блокировок» of one server: VLESS Encryption on the main port, the browser fingerprint,
  * rotation of the masking site's names, Hysteria2 port hopping; for a cascade entry node also
  * the check against the mobile whitelists.
  */
@@ -106,10 +106,9 @@ object ProtectionDialog {
             }
         }
 
-        val hasXh = "xhttp" in protos
-        val af = switch(R.string.srv_af_title, s.antifreeze, hasXh)
+        val af = switch(R.string.srv_af_title, s.antifreeze)
         box.addView(af)
-        box.addView(hint(ctx.getString(if (hasXh) R.string.srv_af_hint else R.string.srv_af_no_xhttp)))
+        box.addView(hint(ctx.getString(R.string.srv_af_hint)))
 
         lateinit var fpRow: TextView
         fpRow = choice(R.string.srv_fp_title, fpTitle(ctx, fp) + "  ›") {
@@ -165,7 +164,7 @@ object ProtectionDialog {
     /** Short line for the server card. */
     fun summary(ctx: Context, s: ServerNode): String {
         val parts = mutableListOf<String>()
-        if (s.antifreeze && "xhttp" in s.protocols.split(',')) parts += ctx.getString(R.string.srv_ps_af)
+        if (s.antifreeze) parts += ctx.getString(R.string.srv_ps_af)
         parts += fpTitle(ctx, fixFp(s.fp)).substringBefore(" (").substringBefore(" —")
         if (s.sniRotation && s.sniAlts.isNotBlank()) parts += ctx.getString(R.string.srv_ps_rot, s.sniAlts.split(',').size + 1)
         if (s.hyHop.isNotBlank()) parts += ctx.getString(R.string.srv_ps_hop)
