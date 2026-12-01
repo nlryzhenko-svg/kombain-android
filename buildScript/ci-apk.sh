@@ -65,7 +65,22 @@ local_properties_created=1
 } > local.properties
 
 bash buildScript/lib/assets.sh # geoip / geosite
-./gradlew --no-daemon app:assembleOssRelease
+gradle_log=$(mktemp)
+gradle_ok=0
+for attempt in 1 2 3 4 5; do
+  if ./gradlew --no-daemon app:assembleOssRelease 2>&1 | tee "$gradle_log"; then
+    gradle_ok=1
+    break
+  fi
+  if ! grep -q "429" "$gradle_log"; then
+    rm -f "$gradle_log"
+    exit 1
+  fi
+  echo "Maven Central ответил 429 (попытка ${attempt}/5). Жду и повторяю."
+  sleep $((attempt * 20))
+done
+rm -f "$gradle_log"
+[ "$gradle_ok" = 1 ]
 
 ver=$(grep '^VERSION_NAME=' nb4a.properties | cut -d= -f2)
 mkdir -p out
