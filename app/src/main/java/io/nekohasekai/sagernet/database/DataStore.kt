@@ -120,6 +120,9 @@ object DataStore : OnPreferenceDataStoreChangeListener {
 
     var rulesProvider by configurationStore.stringToInt(Key.RULES_PROVIDER)
     var logLevel by configurationStore.stringToInt(Key.LOG_LEVEL)
+
+    /** mihomo / xray / singbox. Empty or missing means mihomo. */
+    var defaultEngine by configurationStore.string("defaultEngine") { io.nekohasekai.sagernet.kombain.EngineIds.GLOBAL_DEFAULT }
     var logBufSize by configurationStore.int(Key.LOG_BUF_SIZE) { 0 }
     var acquireWakeLock by configurationStore.boolean(Key.ACQUIRE_WAKE_LOCK)
 
@@ -209,6 +212,9 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var profileName by profileCacheStore.string(Key.PROFILE_NAME)
     var serverAddress by profileCacheStore.string(Key.SERVER_ADDRESS)
     var serverPort by profileCacheStore.stringToInt(Key.SERVER_PORT)
+
+    /** 0 follow the default, 1 mihomo, 2 Xray-core, 3 sing-box. */
+    var profileEngine by profileCacheStore.stringToInt("profileEngine")
     var serverPorts by profileCacheStore.string("serverPorts")
     var serverUsername by profileCacheStore.string(Key.SERVER_USERNAME)
     var serverPassword by profileCacheStore.string(Key.SERVER_PASSWORD)

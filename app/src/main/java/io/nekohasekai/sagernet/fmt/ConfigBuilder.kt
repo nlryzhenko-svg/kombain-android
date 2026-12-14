@@ -23,7 +23,10 @@ import io.nekohasekai.sagernet.fmt.v2ray.StandardV2RayBean
 import io.nekohasekai.sagernet.fmt.v2ray.buildSingBoxOutboundStandardV2RayBean
 import io.nekohasekai.sagernet.fmt.wireguard.WireGuardBean
 import io.nekohasekai.sagernet.fmt.wireguard.buildSingBoxOutboundWireguardBean
+import io.nekohasekai.sagernet.fmt.mihomo.engineDecision
+import io.nekohasekai.sagernet.kombain.ActiveEngine
 import io.nekohasekai.sagernet.kombain.TunnelDns
+import io.nekohasekai.sagernet.kombain.isPortRange
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.isIpAddress
 import io.nekohasekai.sagernet.ktx.mkPort
@@ -145,6 +148,7 @@ fun buildConfig(
     val needSniff = DataStore.trafficSniffing > 0
     val needSniffOverride = DataStore.trafficSniffing == 2
     val externalIndexMap = ArrayList<IndexEntity>()
+    val mihomoDirect = ArrayList<Rule_DefaultOptions>()
     val ipv6Mode = if (forTest) IPv6Mode.ENABLE else DataStore.ipv6Mode
 
     fun genDomainStrategy(noAsIs: Boolean): String {
@@ -270,6 +274,12 @@ fun buildConfig(
 
             profileList.forEachIndexed { index, proxyEntity ->
                 val bean = proxyEntity.requireBean()
+                val decision = proxyEntity.engineDecision()
+                if (decision.fallback && decision.note.isNotBlank()) {
+                    Logs.w("[DAK] ${bean.displayName()}: ${decision.note}")
+                }
+                val mihomoHop = decision.engine == ActiveEngine.MIHOMO &&
+                    bean is HysteriaBean && isPortRange(bean.serverPorts.orEmpty())
 
                 // tagOut: v2ray outbound tag for a profile
                 // profile2 (in) (global)   tag g-(id)
@@ -407,7 +417,26 @@ fun buildConfig(
                 // For external proxy software, their traffic must goes to v2ray-core to use protected fd.
                 bean.finalAddress = bean.serverAddress
                 bean.finalPort = bean.serverPort
-                if (bean.canMapping() && proxyEntity.needExternal()) {
+                if (mihomoHop && bean is HysteriaBean) {
+                    // A single mapping port would collapse the hop range. mihomo dials the
+                    // real ports; sing-box lets those packets straight out so they don't loop.
+                    mihomoDirect.add(Rule_DefaultOptions().apply {
+                        val host = bean.serverAddress.orEmpty()
+                        if (host.isIpAddress()) {
+                            ip_cidr = listOf(if (host.contains(':')) "$host/128" else "$host/32")
+                        } else if (host.isNotBlank()) {
+                            domain = listOf(host)
+                        }
+                        port = mutableListOf<Int>()
+                        port_range = mutableListOf<String>()
+                        bean.serverPorts.orEmpty().split(',', '/').map { it.trim() }.filter { it.isNotEmpty() }.forEach { part ->
+                            val norm = part.replace('-', ':')
+                            if (norm.contains(':')) port_range.add(norm) else part.toIntOrNull()?.let { port.add(it) }
+                        }
+                        outbound = TAG_BYPASS
+                    })
+                }
+                if (bean.canMapping() && proxyEntity.needExternal() && !mihomoHop) {
                     // With ss protect, don't use mapping
                     var needExternal = true
                     if (index == profileList.lastIndex) {
@@ -828,6 +857,8 @@ fun buildConfig(
                 })
             }
         }
+
+        mihomoDirect.forEach { route.rules.add(0, it) }
 
         if (!forTest) _hack_custom_config = DataStore.globalCustomConfig
     }.let {

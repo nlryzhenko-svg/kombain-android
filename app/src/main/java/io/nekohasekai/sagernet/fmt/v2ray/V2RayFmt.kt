@@ -235,15 +235,14 @@ fun StandardV2RayBean.parseDuckSoft(url: HttpUrl) {
             url.queryParameter("path")?.let { path = it }
             xhttpMode = url.queryParameter("mode").orEmpty()
             xhttpExtra = url.queryParameter("extra").orEmpty()
-            xrayEngine = true
         }
     }
 
-    // Kombain: VLESS Encryption (Xray only) and the other names of the masking site
+    // VLESS Encryption and the other names of the masking site. The engine is the app default
+    // (mihomo, when that build supports the transport) unless the profile says otherwise.
     if (isVLESS) {
         url.queryParameter("encryption")?.takeIf { it.isNotBlank() && it != "none" }?.let {
             vlessEncryption = it
-            xrayEngine = true
         }
     }
     url.queryParameter("kbsni")?.let { sniAlts = it }

@@ -77,10 +77,18 @@ public abstract class StandardV2RayBean extends AbstractBean {
     // Kombain: other names of the Reality masking site; connections are spread over all of them
     public String sniAlts;
 
-    /** Kombain: XHTTP exists only in Xray, so such profiles always run on the Xray engine. */
+    /**
+     * The profile editor used to force Xray. Routing no longer reads this:
+     * the engine selector does. Kept so a profile that had Xray on can be
+     * switched back in one tap.
+     */
+    public boolean hadExplicitXray() {
+        return Boolean.TRUE.equals(xrayEngine);
+    }
+
+    /** True only when this profile's selector is explicitly Xray-core. */
     public boolean useXray() {
-        return Boolean.TRUE.equals(xrayEngine) || "xhttp".equals(type) || "splithttp".equals(type)
-                || !JavaUtil.isNullOrBlank(vlessEncryption);
+        return engine == 2;
     }
 
     @Override

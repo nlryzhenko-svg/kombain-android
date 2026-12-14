@@ -88,6 +88,34 @@ class KombainPreferenceFragment : PreferenceFragmentCompat() {
 
         val reload = Preference.OnPreferenceChangeListener { _, _ -> needReload(); true }
 
+        findPreference<Preference>("defaultEngine")?.onPreferenceChangeListener = reload
+        findPreference<Preference>("engine_restore_xray")?.setOnPreferenceClickListener {
+            runOnDefaultDispatcher {
+                var n = 0
+                SagerDatabase.proxyDao.getAll().forEach { profile ->
+                    val bean = runCatching { profile.requireBean() }.getOrNull() ?: return@forEach
+                    if (bean is io.nekohasekai.sagernet.fmt.v2ray.StandardV2RayBean &&
+                        bean.xrayEngine == true && bean.engine != io.nekohasekai.sagernet.kombain.EngineIds.XRAY
+                    ) {
+                        bean.engine = io.nekohasekai.sagernet.kombain.EngineIds.XRAY
+                        profile.putBean(bean)
+                        SagerDatabase.proxyDao.updateProxy(profile)
+                        n++
+                    }
+                }
+                val count = n
+                onMainDispatcher {
+                    android.widget.Toast.makeText(
+                        requireContext(),
+                        getString(R.string.engine_restore_done, count),
+                        android.widget.Toast.LENGTH_LONG,
+                    ).show()
+                    if (count > 0 && DataStore.serviceState.started) SagerNet.reloadService()
+                }
+            }
+            true
+        }
+
         findPreference<Preference>(Key.SERVICE_MODE)!!.setOnPreferenceChangeListener { _, _ ->
             if (DataStore.serviceState.started) SagerNet.stopService()
             true

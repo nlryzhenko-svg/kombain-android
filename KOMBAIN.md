@@ -54,8 +54,9 @@ APK: `app/build/outputs/apk/oss/release/`. Для телефонов на Snapdr
 
 ## Обновление ядер
 
-В приложении два ядра: **sing-box** (`libcore.aar`, форк MatsuriDayo + патч AmneziaWG,
-версии закреплены в `buildScript/lib/core/get_source_env.sh`) и **Xray-core**
+В приложении три ядра: **sing-box** (`libcore.aar`, форк MatsuriDayo + патч AmneziaWG,
+версии закреплены в `buildScript/lib/core/get_source_env.sh`), **mihomo**
+(`libmihomo.so`, версия в `buildScript/lib/mihomo.sh`) и **Xray-core**
 (`libxray.so`, версия в `buildScript/lib/xray.sh`).
 
 ```bash
@@ -64,8 +65,8 @@ bash buildScript/update-core.sh                  # обновить и собр�
 bash buildScript/update-core.sh --branch 1.14.x  # перейти на другую ветку sing-box
 ```
 
-Скрипт берёт свежий коммит ветки sing-box, libneko, wireguard-go (AmneziaWG) и последний
-стабильный релиз Xray-core, накладывает патч AmneziaWG, делает `go mod tidy` и собирает.
+Скрипт берёт свежий коммит ветки sing-box, libneko, wireguard-go (AmneziaWG) и последние
+стабильные релизы mihomo и Xray-core, накладывает патч AmneziaWG, делает `go mod tidy` и собирает.
 Если патч не наложился или что-то не собралось — все изменения откатываются.
 
 Workflow **«Обновление ядер»** (`.github/workflows/update-core.yml`) делает то же самое
@@ -80,6 +81,38 @@ Android пускает трафик точки доступа мимо VpnServic
 прокси. В настройках Wi-Fi на устройстве-клиенте указывается HTTP-прокси (браузер и
 большинство приложений), а для всего трафика — второй телефон с Kombain/v2rayNG по QR-коду
 (SOCKS5). Полная прозрачная раздача (iptables) возможна только с root.
+
+## Движок mihomo (с 4.7.0)
+
+Третий движок — [mihomo](https://github.com/MetaCubeX/mihomo) (бывший Clash.Meta, то же ядро,
+что в Clash Verge Rev), версия закреплена в `buildScript/lib/mihomo.sh`. sing-box остаётся
+TUN, маршрутизатором, DNS, AmneziaWG, раздачей и сторожем. Для профиля mihomo пишет короткий
+YAML (один прокси, `mixed-port` на localhost, `mode: rule`, без TUN и без перехвата DNS) и
+запускается как `libmihomo.so -d <каталог> -f <config>`. sing-box отправляет трафик профиля
+в этот локальный SOCKS — так же, как раньше в Xray.
+
+По умолчанию для всех профилей выбран mihomo: и на новой установке, и у уже сохранённых.
+В настройках — «Движок по умолчанию: mihomo / Xray-core / sing-box». В профиле —
+«Как по умолчанию / mihomo / Xray-core / sing-box». На карточке состояния видно, какой
+движок работает. Профили, где Xray был включён явно, тоже переходят на mihomo; вернуть
+Xray можно одним касанием в профиле или пунктом «Вернуть Xray-core» в настройках.
+Импорт `vpn://` больше не принуждает Xray: берётся движок по умолчанию, если профиль ему по силам.
+
+Через mihomo идут VLESS (Reality, XTLS Vision, XHTTP, ws/grpc/h2/httpupgrade, VLESS Encryption,
+отпечаток `client-fingerprint`), VMess, Trojan, Shadowsocks с плагинами obfs / v2ray-plugin /
+gost-plugin / shadow-tls, Hysteria 1 (UDP) и Hysteria2 (в том числе `ports` для прыжков),
+TUIC v5, AnyTLS, SOCKS5, HTTP, SSH, обычный WireGuard и Mieru. Несколько имён маскировки
+(`kbsni`) становятся несколькими прокси и группой `load-balance`.
+
+Если mihomo это выразить не может, профиль сам остаётся на прежнем движке, а в журнале
+появляется заметка: AmneziaWG, Sudoku, Naive, Trojan-Go, ShadowTLS, SOCKS4, TUIC не v5,
+Hysteria не-UDP, свой JSON, мультиплексирование sing-box и неизвестный плагин Shadowsocks.
+Рабочий профиль из-за этого не ломается.
+
+Сборка: `bash buildScript/lib/mihomo.sh` → `app/executableSo/<abi>/libmihomo.so`
+(arm64-v8a, armeabi-v7a, x86_64). Тег `with_gvisor` не нужен: туннель у sing-box.
+arm64 собирается с выключенным CGO. У Go нет внутреннего компоновщика для
+android/arm и android/amd64, поэтому эти два ABI линкуются компилятором NDK.
 
 ## Движок Xray-core (с 1.2.0)
 
@@ -183,6 +216,7 @@ Keystore. На сервере: `/etc/kombain`, `/usr/local/bin/kombain-{xray,hys
 - **4.4.** Свой домен: NaiveProxy и AnyTLS с Let's Encrypt. XHTTP через CDN. Обнаружение заморозки на 16 КБ.
 - **4.5.** IPv6-профили сервера (`enable-ipv6` / `new-ipv6` / `disable-ipv6`). Смена IP того же VPS командой `set-host`.
 - **4.6.** Автосмена портов работает и со входом в России (у моста свой порт). Телефон обновляет свои подписки при подключении и каждые 6 часов. SSH к своим серверам идёт мимо туннеля.
+- **4.7.** Движок mihomo по умолчанию для всех профилей. sing-box остаётся туннелем. Xray и sing-box выбираются в настройках и в профиле; несовместимый профиль сам возвращается на прежний движок.
 
 ## Утечки, SSH и состав сервера (после 4.6.0)
 

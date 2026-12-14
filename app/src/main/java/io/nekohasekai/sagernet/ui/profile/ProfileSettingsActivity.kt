@@ -108,6 +108,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
                 if (editingId == 0L) {
                     DataStore.editingGroup = DataStore.selectedGroupForImport()
                     createEntity().applyDefaultValues().init()
+                    DataStore.profileEngine = io.nekohasekai.sagernet.kombain.EngineIds.FOLLOW
                 } else {
                     if (proxyEntity == null) {
                         onMainDispatcher {
@@ -117,6 +118,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
                     }
                     DataStore.editingGroup = proxyEntity!!.groupId
                     (proxyEntity!!.requireBean() as T).init()
+                    DataStore.profileEngine = proxyEntity!!.requireBean().engine
                 }
 
                 onMainDispatcher {
@@ -134,9 +136,16 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
     open suspend fun saveAndExit() {
 
         val editingId = DataStore.editingId
+        fun T.withEngine(): T = apply {
+            serialize()
+            engine = DataStore.profileEngine
+            if (this is io.nekohasekai.sagernet.fmt.v2ray.StandardV2RayBean && engine == io.nekohasekai.sagernet.kombain.EngineIds.XRAY) {
+                xrayEngine = true
+            }
+        }
         if (editingId == 0L) {
             val editingGroup = DataStore.editingGroup
-            ProfileManager.createProfile(editingGroup, createEntity().apply { serialize() })
+            ProfileManager.createProfile(editingGroup, createEntity().withEngine())
         } else {
             if (proxyEntity == null) {
                 finish()
@@ -145,7 +154,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
             if (proxyEntity!!.id == DataStore.selectedProxy) {
                 SagerNet.stopService()
             }
-            ProfileManager.updateProfile(proxyEntity!!.apply { (requireBean() as T).serialize() })
+            ProfileManager.updateProfile(proxyEntity!!.apply { (requireBean() as T).withEngine() })
         }
         finish()
 
@@ -201,6 +210,42 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
         rootKey: String?,
     )
 
+    private fun PreferenceFragmentCompat.addEnginePreference() {
+        val engine = moe.matsuri.nb4a.ui.SimpleMenuPreference(requireContext()).apply {
+            key = "profileEngine"
+            title = getString(R.string.engine_profile)
+            setSummaryProvider { preference ->
+                val item = preference as moe.matsuri.nb4a.ui.SimpleMenuPreference
+                item.entry ?: getString(R.string.engine_follow)
+            }
+            entries = resources.getStringArray(R.array.engine_profile_names)
+            entryValues = resources.getStringArray(R.array.engine_profile_values)
+            setIcon(R.drawable.ic_baseline_transform_24)
+            order = -100
+        }
+        preferenceScreen.addPreference(engine)
+        engine.value = DataStore.profileEngine.toString()
+        val bean = proxyEntity?.requireBean()
+        val hadXray = bean is io.nekohasekai.sagernet.fmt.v2ray.StandardV2RayBean && bean.xrayEngine == true
+        if (hadXray && DataStore.profileEngine != io.nekohasekai.sagernet.kombain.EngineIds.XRAY) {
+            preferenceScreen.addPreference(Preference(requireContext()).apply {
+                key = "restoreXray"
+                isPersistent = false
+                title = getString(R.string.engine_restore_one)
+                summary = getString(R.string.engine_restore_one_sum)
+                order = -90
+                setIcon(R.drawable.ic_baseline_transform_24)
+                setOnPreferenceClickListener {
+                    engine.value = io.nekohasekai.sagernet.kombain.EngineIds.XRAY.toString()
+                    DataStore.profileEngine = io.nekohasekai.sagernet.kombain.EngineIds.XRAY
+                    DataStore.dirty = true
+                    isVisible = false
+                    true
+                }
+            })
+        }
+    }
+
     open fun PreferenceFragmentCompat.viewCreated(view: View, savedInstanceState: Bundle?) {
     }
 
@@ -217,6 +262,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
             try {
                 activity = (requireActivity() as ProfileSettingsActivity<*>).apply {
                     createPreferences(savedInstanceState, rootKey)
+                    addEnginePreference()
                 }
             } catch (e: Exception) {
                 Toast.makeText(

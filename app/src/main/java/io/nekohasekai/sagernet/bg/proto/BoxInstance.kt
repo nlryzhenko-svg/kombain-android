@@ -7,6 +7,7 @@ import io.nekohasekai.sagernet.bg.GuardedProcessPool
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.fmt.ConfigBuildResult
+import io.nekohasekai.sagernet.fmt.LOCALHOST
 import io.nekohasekai.sagernet.fmt.buildConfig
 import io.nekohasekai.sagernet.fmt.hysteria.HysteriaBean
 import io.nekohasekai.sagernet.fmt.hysteria.buildHysteria1Config
@@ -23,9 +24,15 @@ import libcore.BoxInstance
 import libcore.Libcore
 import moe.matsuri.nb4a.net.LocalResolverImpl
 import java.io.File
+import io.nekohasekai.sagernet.fmt.mihomo.Mihomo
+import io.nekohasekai.sagernet.fmt.mihomo.buildMihomoYaml
+import io.nekohasekai.sagernet.fmt.mihomo.engineDecision
 import io.nekohasekai.sagernet.fmt.v2ray.StandardV2RayBean
 import io.nekohasekai.sagernet.fmt.v2ray.Xray
 import io.nekohasekai.sagernet.fmt.v2ray.buildXrayConfig
+import io.nekohasekai.sagernet.kombain.ActiveEngine
+import java.net.InetSocketAddress
+import java.net.Socket
 import io.nekohasekai.sagernet.fmt.sudoku.Sudoku
 import io.nekohasekai.sagernet.fmt.sudoku.SudokuBean
 import io.nekohasekai.sagernet.fmt.sudoku.buildSudokuConfig
@@ -62,33 +69,40 @@ abstract class BoxInstance(
         buildConfig()
         for ((chain) in config.externalIndex) {
             chain.entries.forEachIndexed { index, (port, profile) ->
-                when (val bean = profile.requireBean()) {
-                    is TrojanGoBean -> {
+                val bean = profile.requireBean()
+                val decision = profile.engineDecision()
+                when {
+                    decision.engine == ActiveEngine.MIHOMO -> {
+                        if (!Mihomo.isAvailable()) error("Движок mihomo не входит в эту сборку для вашего процессора")
+                        pluginConfigs[port] = profile.type to bean.buildMihomoYaml(port)
+                    }
+
+                    bean is TrojanGoBean -> {
                         initPlugin("trojan-go-plugin")
                         pluginConfigs[port] = profile.type to bean.buildTrojanGoConfig(port)
                     }
 
-                    is MieruBean -> {
+                    bean is MieruBean -> {
                         initPlugin("mieru-plugin")
                         pluginConfigs[port] = profile.type to bean.buildMieruConfig(port)
                     }
 
-                    is NaiveBean -> {
+                    bean is NaiveBean -> {
                         initPlugin("naive-plugin")
                         pluginConfigs[port] = profile.type to bean.buildNaiveConfig(port)
                     }
 
-                    is SudokuBean -> {
+                    bean is SudokuBean -> {
                         if (!Sudoku.isAvailable()) error("Sudoku не входит в эту сборку для вашего процессора")
                         pluginConfigs[port] = profile.type to bean.buildSudokuConfig(port)
                     }
 
-                    is StandardV2RayBean -> if (bean.useXray()) {
+                    bean is StandardV2RayBean && decision.engine == ActiveEngine.XRAY -> {
                         if (!Xray.isAvailable()) error("Движок Xray не входит в эту сборку для вашего процессора")
                         pluginConfigs[port] = profile.type to bean.buildXrayConfig(port)
                     }
 
-                    is HysteriaBean -> {
+                    bean is HysteriaBean -> {
                         initPlugin("hysteria-plugin")
                         pluginConfigs[port] = profile.type to bean.buildHysteria1Config(port) {
                             File(
@@ -113,10 +127,24 @@ abstract class BoxInstance(
         for ((chain) in config.externalIndex) {
             chain.entries.forEachIndexed { index, (port, profile) ->
                 val bean = profile.requireBean()
+                val decision = profile.engineDecision()
                 val needChain = index != chain.size - 1
                 val (profileType, config) = pluginConfigs[port] ?: (0 to "")
 
                 when {
+                    decision.engine == ActiveEngine.MIHOMO && config.isNotBlank() -> {
+                        val dir = File(cacheDir, "mihomo_$port")
+                        dir.mkdirs()
+                        val configFile = File(dir, "config.yaml")
+                        configFile.writeText(config)
+                        cacheFiles.add(configFile)
+                        val commands = mutableListOf(
+                            Mihomo.executable().absolutePath, "-d", dir.absolutePath, "-f", configFile.absolutePath
+                        )
+                        processes.start(commands)
+                        waitUntilOpen(port)
+                    }
+
                     externalInstances.containsKey(port) -> {
                         externalInstances[port]!!.launch()
                     }
@@ -166,7 +194,7 @@ abstract class BoxInstance(
                         processes.start(mutableListOf(Sudoku.executable().absolutePath, "-c", configFile.absolutePath))
                     }
 
-                    bean is StandardV2RayBean && bean.useXray() -> {
+                    bean is StandardV2RayBean && decision.engine == ActiveEngine.XRAY -> {
                         val configFile = File(
                             cacheDir, "xray_" + SystemClock.elapsedRealtime() + ".json"
                         )
@@ -257,6 +285,21 @@ abstract class BoxInstance(
         if (::box.isInitialized) {
             box.close()
         }
+    }
+
+    private fun waitUntilOpen(port: Int) {
+        val deadline = SystemClock.elapsedRealtime() + 8_000
+        var last: Exception? = null
+        while (SystemClock.elapsedRealtime() < deadline) {
+            try {
+                Socket().use { it.connect(InetSocketAddress(LOCALHOST, port), 200) }
+                return
+            } catch (e: Exception) {
+                last = e
+                Thread.sleep(80)
+            }
+        }
+        error("mihomo не открыл порт $port${last?.message?.let { ": $it" } ?: ""}")
     }
 
 }
