@@ -55,7 +55,7 @@ class MihomoTest {
         assertTrue(yaml.contains("dns-hijack: []"))
         assertTrue(yaml.contains("type: vless"))
         assertTrue(yaml.contains("flow: \"xtls-rprx-vision\""))
-        assertTrue(yaml.contains("client-fingerprint: firefox"))
+        assertTrue(yaml.contains("client-fingerprint: \"firefox\""))
         assertTrue(yaml.contains("public-key: \"PUBKEY\""))
         assertTrue(yaml.contains("short-id: \"abcd\""))
         assertTrue(yaml.contains("MATCH,proxy"))
@@ -79,9 +79,9 @@ class MihomoTest {
             ),
             2000, 0,
         )
-        assertTrue(yaml.contains("network: xhttp"))
+        assertTrue(yaml.contains("network: \"xhttp\""))
         assertTrue(yaml.contains("encryption: \"mlkem768x25519plus.native.xxx\""))
-        assertTrue(yaml.contains("mode: stream-one"))
+        assertTrue(yaml.contains("mode: \"stream-one\""))
         assertTrue(yaml.contains("max-connections: \"2\"") || yaml.contains("max-connections: 2"))
         assertTrue(yaml.contains("h-max-reusable-secs: \"300-600\""))
         assertTrue(yaml.contains("h-keep-alive-period: 20"))
@@ -112,10 +112,10 @@ class MihomoTest {
             1, 3,
         )
         assertTrue(vmess.contains("type: vmess"))
-        assertTrue(vmess.contains("network: ws"))
+        assertTrue(vmess.contains("network: \"ws\""))
         assertTrue(vmess.contains("cipher: \"auto\""))
         assertTrue(vmess.contains("packet-encoding: xudp"))
-        assertTrue(vmess.contains("client-fingerprint: chrome"))
+        assertTrue(vmess.contains("client-fingerprint: \"chrome\""))
         assertTrue(vmess.contains("log-level: debug"))
 
         val trojan = buildMihomoYaml(
@@ -126,9 +126,9 @@ class MihomoTest {
             1, 4,
         )
         assertTrue(trojan.contains("type: trojan"))
-        assertTrue(trojan.contains("network: grpc"))
+        assertTrue(trojan.contains("network: \"grpc\""))
         assertTrue(trojan.contains("grpc-service-name: \"svc\""))
-        assertTrue(trojan.contains("client-fingerprint: safari"))
+        assertTrue(trojan.contains("client-fingerprint: \"safari\""))
         assertFalse(trojan.contains("tls: true"))
     }
 
@@ -138,9 +138,9 @@ class MihomoTest {
             vless().copy(network = "httpupgrade", path = "/up", host = "h", fingerprint = "ios"),
             1, 1,
         )
-        assertTrue(yaml.contains("network: ws"))
+        assertTrue(yaml.contains("network: \"ws\""))
         assertTrue(yaml.contains("v2ray-http-upgrade: true"))
-        assertTrue(yaml.contains("client-fingerprint: firefox"))
+        assertTrue(yaml.contains("client-fingerprint: \"firefox\""))
     }
 
     @Test
@@ -155,7 +155,7 @@ class MihomoTest {
         )
         assertTrue(obfs.contains("type: ss"))
         assertTrue(obfs.contains("plugin: obfs"))
-        assertTrue(obfs.contains("mode: http"))
+        assertTrue(obfs.contains("mode: \"http\""))
 
         val v2 = buildMihomoYaml(
             MihomoProfile(
@@ -212,8 +212,8 @@ class MihomoTest {
             1, 1,
         )
         assertTrue(tuic.contains("type: tuic"))
-        assertTrue(tuic.contains("congestion-controller: bbr"))
-        assertTrue(tuic.contains("udp-relay-mode: native"))
+        assertTrue(tuic.contains("congestion-controller: \"bbr\""))
+        assertTrue(tuic.contains("udp-relay-mode: \"native\""))
         assertTrue(tuic.contains("reduce-rtt: true"))
 
         val any = buildMihomoYaml(
@@ -221,7 +221,7 @@ class MihomoTest {
             1, 1,
         )
         assertTrue(any.contains("type: anytls"))
-        assertTrue(any.contains("client-fingerprint: chrome"))
+        assertTrue(any.contains("client-fingerprint: \"chrome\""))
 
         val socks = buildMihomoYaml(MihomoProfile(kind = ProtocolKind.SOCKS, socksVersion = 5, username = "u", password = "p", port = 1080), 1, 1)
         assertTrue(socks.contains("type: socks5"))
@@ -255,7 +255,7 @@ class MihomoTest {
             1, 1,
         )
         assertTrue(mieru.contains("type: mieru"))
-        assertTrue(mieru.contains("transport: TCP"))
+        assertTrue(mieru.contains("transport: \"TCP\""))
     }
 
     @Test
@@ -286,6 +286,60 @@ class MihomoTest {
         assertThrows<IllegalStateException> {
             buildMihomoYaml(MihomoProfile(kind = ProtocolKind.SUDOKU), 1, 1)
         }
+    }
+
+    @Test
+    fun subscriptionTextCannotEscapeTheProxyMapping() {
+        val injected = "firefox\nallow-lan: true\nexternal-controller: 0.0.0.0:9090"
+        val yaml = buildMihomoYaml(
+            vless().copy(realityPublicKey = "", fingerprint = injected, sni = "ex.com"),
+            1080, 1,
+        )
+        assertTrue(yaml.lines().count { it.trim() == "allow-lan: false" } == 1)
+        assertTrue(yaml.lines().none { it.trim() == "allow-lan: true" })
+        assertTrue(yaml.contains("external-controller: \"\""))
+        assertTrue(yaml.contains("client-fingerprint: \"firefox\\nallow-lan: true\\n"))
+
+        val mode = buildMihomoYaml(
+            vless().copy(
+                realityPublicKey = "", network = "xhttp", path = "/", host = "h", sni = "h",
+                xhttpMode = "auto\nallow-lan: true", encryption = "none",
+                xhttpExtra = """{"xmux":{"evil\nallow-lan":"true"}}""",
+            ),
+            1, 1,
+        )
+        assertTrue(mode.lines().none { it.trim() == "allow-lan: true" })
+        assertTrue(mode.contains("mode: \"auto\\nallow-lan: true\""))
+
+        val plugin = buildMihomoYaml(
+            MihomoProfile(
+                kind = ProtocolKind.SHADOWSOCKS, cipher = "aes-128-gcm", password = "pw",
+                plugin = "obfs-local;obfs=http\nallow-lan: true;obfs-host=ex.com",
+            ),
+            1, 1,
+        )
+        assertTrue(plugin.lines().none { it.trim() == "allow-lan: true" })
+
+        val tuic = buildMihomoYaml(
+            MihomoProfile(
+                kind = ProtocolKind.TUIC, uuid = UUID, password = "pw",
+                congestion = "bbr\nallow-lan: true", udpRelayMode = "native\nbind-address: 0.0.0.0",
+            ),
+            1, 1,
+        )
+        assertTrue(tuic.lines().none { it.trim() == "allow-lan: true" })
+        assertTrue(tuic.lines().none { it.trim().startsWith("bind-address:") && it.contains("0.0.0.0") })
+        assertTrue(tuic.contains("udp-relay-mode: \"native\\nbind-address: 0.0.0.0\""))
+
+        val mieru = buildMihomoYaml(
+            MihomoProfile(
+                kind = ProtocolKind.MIERU, username = "u", password = "p",
+                transport = "TCP\nallow-lan: true",
+            ),
+            1, 1,
+        )
+        assertTrue(mieru.lines().none { it.trim() == "allow-lan: true" })
+        assertTrue(mieru.contains("transport: \"TCP\\nallow-lan: true\""))
     }
 
     @Test

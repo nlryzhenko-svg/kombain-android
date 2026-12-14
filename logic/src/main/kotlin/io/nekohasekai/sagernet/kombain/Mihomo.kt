@@ -345,7 +345,7 @@ private fun YMap.vmess(p: MihomoProfile, serverNameOverride: String?) {
     endpoint(p)
     str("uuid", p.uuid)
     numAlways("alterId", p.alterId.coerceAtLeast(0))
-    raw("cipher", quote(p.encryption.ifBlank { "auto" }))
+    str("cipher", p.encryption.ifBlank { "auto" })
     bool("udp", true)
     when (p.packetEncoding) {
         1 -> raw("packet-encoding", "packetaddr")
@@ -369,7 +369,7 @@ private fun YMap.stream(p: MihomoProfile, serverNameOverride: String?, serverNam
         "httpupgrade" -> "ws"
         else -> p.network.lowercase()
     }
-    if (network != "tcp") raw("network", network)
+    if (network != "tcp") str("network", network)
     val reality = p.realityPublicKey.isNotBlank()
     val tls = reality || tlsByDefault || p.sni.isNotBlank() || p.fingerprint.isNotBlank() ||
         p.alpn.isNotEmpty() || p.certificate.isNotBlank() || p.ech || p.insecure ||
@@ -382,7 +382,7 @@ private fun YMap.stream(p: MihomoProfile, serverNameOverride: String?, serverNam
     if (p.certificate.isNotBlank()) str("certificate", p.certificate)
     if (tls || reality) {
         val fp = clientFingerprint(p.fingerprint, reality)
-        if (fp.isNotBlank()) raw("client-fingerprint", fp)
+        if (fp.isNotBlank()) str("client-fingerprint", fp)
     }
     if (reality) {
         map("reality-opts") {
@@ -431,11 +431,12 @@ private fun YMap.stream(p: MihomoProfile, serverNameOverride: String?, serverNam
             val mode = p.xhttpMode.ifBlank {
                 if (p.encryption.isNotBlank() && p.encryption != "none") "stream-one" else "auto"
             }
-            raw("mode", mode)
+            str("mode", mode)
             val reuse = xmux(p.xhttpExtra)
             if (reuse.isNotEmpty()) {
                 map("reuse-settings") {
                     reuse.forEach { (k, v) ->
+                        if (k !in XMUX_KEYS || k.any { it == '\n' || it == '\r' || it == ':' }) return@forEach
                         if (v.toIntOrNull() != null && !v.contains('-')) numAlways(k, v.toInt())
                         else str(k, v)
                     }
@@ -457,6 +458,11 @@ private fun xmux(extra: String): Map<String, String> {
     if (!found.containsKey("h-keep-alive-period")) found["h-keep-alive-period"] = "20"
     return found
 }
+
+private val XMUX_KEYS = setOf(
+    "max-concurrency", "max-connections", "c-max-reuse-times",
+    "h-max-request-times", "h-max-reusable-secs", "h-keep-alive-period",
+)
 
 private fun camelToKebab(name: String): String {
     val known = mapOf(
@@ -490,14 +496,14 @@ private fun YMap.shadowsocks(p: MihomoProfile) {
         is SsPlugin.Obfs -> {
             raw("plugin", "obfs")
             map("plugin-opts") {
-                raw("mode", plugin.mode)
+                str("mode", plugin.mode)
                 if (plugin.host.isNotBlank()) str("host", plugin.host)
             }
         }
         is SsPlugin.V2ray -> {
             raw("plugin", "v2ray-plugin")
             map("plugin-opts") {
-                raw("mode", plugin.mode)
+                str("mode", plugin.mode)
                 if (plugin.host.isNotBlank()) str("host", plugin.host)
                 if (plugin.path.isNotBlank()) str("path", plugin.path)
                 if (plugin.tls) raw("tls", "true")
@@ -506,7 +512,7 @@ private fun YMap.shadowsocks(p: MihomoProfile) {
         is SsPlugin.Gost -> {
             raw("plugin", "gost-plugin")
             map("plugin-opts") {
-                if (plugin.mode.isNotBlank()) raw("mode", plugin.mode)
+                if (plugin.mode.isNotBlank()) str("mode", plugin.mode)
                 if (plugin.host.isNotBlank()) str("host", plugin.host)
             }
         }
@@ -611,8 +617,8 @@ private fun YMap.tuic(p: MihomoProfile) {
     str("password", p.password)
     if (p.sni.isNotBlank()) str("sni", p.sni)
     list("alpn", p.alpn.ifEmpty { listOf("h3") })
-    if (p.congestion.isNotBlank()) raw("congestion-controller", p.congestion)
-    if (p.udpRelayMode.isNotBlank()) raw("udp-relay-mode", p.udpRelayMode)
+    if (p.congestion.isNotBlank()) str("congestion-controller", p.congestion)
+    if (p.udpRelayMode.isNotBlank()) str("udp-relay-mode", p.udpRelayMode)
     if (p.reduceRtt) bool("reduce-rtt", true)
     if (p.disableSni) bool("disable-sni", true)
     if (p.insecure) bool("skip-cert-verify", true)
@@ -627,7 +633,7 @@ private fun YMap.anytls(p: MihomoProfile) {
     if (p.sni.isNotBlank()) str("sni", p.sni)
     if (p.alpn.isNotEmpty()) list("alpn", p.alpn)
     val fp = clientFingerprint(p.fingerprint, false)
-    if (fp.isNotBlank()) raw("client-fingerprint", fp)
+    if (fp.isNotBlank()) str("client-fingerprint", fp)
     if (p.insecure) bool("skip-cert-verify", true)
     if (p.certificate.isNotBlank()) str("certificate", p.certificate)
     if (p.ech) map("ech-opts") {
@@ -686,7 +692,7 @@ private fun YMap.mieru(p: MihomoProfile) {
     raw("type", "mieru")
     str("server", p.server)
     numAlways("port", p.port)
-    raw("transport", p.transport.ifBlank { "TCP" })
+    str("transport", p.transport.ifBlank { "TCP" })
     str("username", p.username)
     str("password", p.password)
     bool("udp", true)
@@ -713,6 +719,8 @@ private class YMap(val doc: YDoc, val indent: Int) {
         doc.add(indent, "$key: ${quote(value)}")
     }
     fun raw(key: String, value: String) {
+        // Literals we write ourselves. A profile string must go through str(), which quotes it.
+        check(value.none { it == '\n' || it == '\r' || it == '"' || it == '#' }) { "unquoted yaml" }
         doc.add(indent, "$key: $value")
     }
     fun num(key: String, value: Int) {
