@@ -49,6 +49,16 @@ class ProxyInstance(profile: ProxyEntity, var service: BaseService.Interface? = 
     override fun launch() {
         box.setAsMain()
         super.launch() // start box
+        startLooper()
+    }
+
+    override suspend fun launchReady() {
+        box.setAsMain()
+        super.launchReady()
+        startLooper()
+    }
+
+    private fun startLooper() {
         runOnDefaultDispatcher {
             looper = service?.let { TrafficLooper(it.data, this) }
             looper?.start()

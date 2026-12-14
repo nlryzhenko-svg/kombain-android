@@ -690,8 +690,6 @@ object Deployer {
         var firstProfile = 0L
         for (item in chosen) {
             val bean = runCatching { parseProxies(item.optString("link")).firstOrNull() }.getOrNull() ?: continue
-            // our servers run current Xray: use the Xray engine for VLESS (sing-box Reality is rejected)
-            (bean as? io.nekohasekai.sagernet.fmt.v2ray.StandardV2RayBean)?.xrayEngine = true
             val p = ProfileManager.createProfile(groupId, bean)
             if (firstProfile == 0L) firstProfile = p.id
             count++

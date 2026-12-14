@@ -15,6 +15,8 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProfileManager
+import io.nekohasekai.sagernet.fmt.mihomo.engineDecision
+import io.nekohasekai.sagernet.fmt.mihomo.visibleMark
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.onMainDispatcher
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
@@ -206,7 +208,12 @@ class StatusCardController(root: View, private val activity: MainActivity) {
                 DataStore.currentProfile else DataStore.selectedProxy
             val profile = runCatching { ProfileManager.getProfile(id) }.getOrNull()
             onMainDispatcher {
-                server.text = profile?.displayName() ?: card.context.getString(R.string.kb_no_server)
+                server.text = if (profile == null) {
+                    card.context.getString(R.string.kb_no_server)
+                } else {
+                    val mark = runCatching { profile.engineDecision() }.getOrNull()
+                    profile.displayName() + (mark?.let { it.engine.visibleMark(it.fallback) } ?: "")
+                }
                 if (state == BaseService.State.Connected && profile != null && routeFor != profile.id) showRoute(profile)
             }
         }

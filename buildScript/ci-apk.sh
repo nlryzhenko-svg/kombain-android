@@ -49,6 +49,7 @@ fi
 
 [ -f app/libs/libcore.aar ] || { echo "::error::нет app/libs/libcore.aar (ядро sing-box)"; exit 1; }
 [ -f app/executableSo/arm64-v8a/libxray.so ] || { echo "::error::нет libxray.so (Xray-core)"; exit 1; }
+[ -f app/executableSo/arm64-v8a/libmihomo.so ] || { echo "::error::нет libmihomo.so (mihomo)"; exit 1; }
 [ -f app/executableSo/arm64-v8a/libsudoku.so ] || { echo "::error::нет libsudoku.so (Sudoku)"; exit 1; }
 bash buildScript/lib/naive.sh
 [ -f app/executableSo/arm64-v8a/libnaive.so ] || { echo "::error::нет libnaive.so (NaiveProxy)"; exit 1; }

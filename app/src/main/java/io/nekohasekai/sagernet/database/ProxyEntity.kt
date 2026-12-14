@@ -7,6 +7,11 @@ import com.esotericsoftware.kryo.io.ByteBufferInput
 import com.esotericsoftware.kryo.io.ByteBufferOutput
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.fmt.*
+import io.nekohasekai.sagernet.fmt.mihomo.buildMihomoYaml
+import io.nekohasekai.sagernet.fmt.mihomo.engineDecision
+import io.nekohasekai.sagernet.fmt.mihomo.visibleMark
+import io.nekohasekai.sagernet.fmt.v2ray.buildXrayConfig
+import io.nekohasekai.sagernet.kombain.ActiveEngine
 import io.nekohasekai.sagernet.fmt.http.HttpBean
 import io.nekohasekai.sagernet.fmt.http.toUri
 import io.nekohasekai.sagernet.fmt.hysteria.*
@@ -186,26 +191,30 @@ data class ProxyEntity(
         }
     }
 
-    fun displayType(): String = when (type) {
-        TYPE_SOCKS -> socksBean!!.protocolName()
-        TYPE_HTTP -> if (httpBean!!.isTLS()) "HTTPS" else "HTTP"
-        TYPE_SS -> "Shadowsocks"
-        TYPE_VMESS -> (if (vmessBean!!.isVLESS) "VLESS" else "VMess") + if (vmessBean!!.useXray()) (if (vmessBean!!.type == "xhttp") " · XHTTP" else " · Xray") else ""
-        TYPE_TROJAN -> "Trojan" + if (trojanBean!!.useXray()) " · Xray" else ""
-        TYPE_TROJAN_GO -> "Trojan-Go"
-        TYPE_MIERU -> "Mieru"
-        TYPE_SUDOKU -> "Sudoku"
-        TYPE_NAIVE -> "Naïve"
-        TYPE_HYSTERIA -> "Hysteria" + hysteriaBean!!.protocolVersion
-        TYPE_SSH -> "SSH"
-        TYPE_WG -> "WireGuard"
-        TYPE_TUIC -> "TUIC"
-        TYPE_SHADOWTLS -> "ShadowTLS"
-        TYPE_ANYTLS -> "AnyTLS"
-        TYPE_CHAIN -> chainName
-        TYPE_NEKO -> nekoBean!!.displayType()
-        TYPE_CONFIG -> configBean!!.displayType()
-        else -> "Undefined type $type"
+    fun displayType(): String {
+        val base = when (type) {
+            TYPE_SOCKS -> socksBean!!.protocolName()
+            TYPE_HTTP -> if (httpBean!!.isTLS()) "HTTPS" else "HTTP"
+            TYPE_SS -> "Shadowsocks"
+            TYPE_VMESS -> (if (vmessBean!!.isVLESS) "VLESS" else "VMess") + if (vmessBean!!.type == "xhttp") " · XHTTP" else ""
+            TYPE_TROJAN -> "Trojan"
+            TYPE_TROJAN_GO -> "Trojan-Go"
+            TYPE_MIERU -> "Mieru"
+            TYPE_SUDOKU -> "Sudoku"
+            TYPE_NAIVE -> "Naïve"
+            TYPE_HYSTERIA -> "Hysteria" + hysteriaBean!!.protocolVersion
+            TYPE_SSH -> "SSH"
+            TYPE_WG -> if (wgBean?.amneziaParams.isNullOrBlank()) "WireGuard" else "AmneziaWG"
+            TYPE_TUIC -> "TUIC"
+            TYPE_SHADOWTLS -> "ShadowTLS"
+            TYPE_ANYTLS -> "AnyTLS"
+            TYPE_CHAIN -> chainName
+            TYPE_NEKO -> nekoBean!!.displayType()
+            TYPE_CONFIG -> configBean!!.displayType()
+            else -> "Undefined type $type"
+        }
+        val mark = runCatching { engineDecision() }.getOrNull() ?: return base
+        return base + mark.engine.visibleMark(mark.fallback)
     }
 
     fun displayName() = requireBean().displayName()
@@ -285,28 +294,41 @@ data class ProxyEntity(
 
                 for ((chain) in config.externalIndex) {
                     chain.entries.forEachIndexed { index, (port, profile) ->
-                        when (val bean = profile.requireBean()) {
-                            is TrojanGoBean -> {
+                        val bean = profile.requireBean()
+                        val decision = profile.engineDecision()
+                        when {
+                            decision.engine == ActiveEngine.MIHOMO -> {
+                                append("\n\n")
+                                append(bean.buildMihomoYaml(port))
+                            }
+
+                            bean is io.nekohasekai.sagernet.fmt.v2ray.StandardV2RayBean &&
+                                decision.engine == ActiveEngine.XRAY -> {
+                                append("\n\n")
+                                append(bean.buildXrayConfig(port))
+                            }
+
+                            bean is TrojanGoBean -> {
                                 append("\n\n")
                                 append(bean.buildTrojanGoConfig(port))
                             }
 
-                            is MieruBean -> {
+                            bean is MieruBean -> {
                                 append("\n\n")
                                 append(bean.buildMieruConfig(port))
                             }
 
-                            is SudokuBean -> {
+                            bean is SudokuBean -> {
                                 append("\n\n")
                                 append(bean.buildSudokuConfig(port))
                             }
 
-                            is NaiveBean -> {
+                            bean is NaiveBean -> {
                                 append("\n\n")
                                 append(bean.buildNaiveConfig(port))
                             }
 
-                            is HysteriaBean -> {
+                            bean is HysteriaBean -> {
                                 append("\n\n")
                                 append(bean.buildHysteria1Config(port, null))
                             }
@@ -318,15 +340,18 @@ data class ProxyEntity(
     }
 
     fun needExternal(): Boolean {
-        return when (type) {
-            TYPE_TROJAN_GO -> true
-            TYPE_MIERU -> true
-            TYPE_SUDOKU -> true
-            TYPE_NAIVE -> true
-            TYPE_HYSTERIA -> !hysteriaBean!!.canUseSingBox()
-            TYPE_NEKO -> true
-            TYPE_VMESS, TYPE_TROJAN -> (requireBean() as? io.nekohasekai.sagernet.fmt.v2ray.StandardV2RayBean)?.useXray() == true
-            else -> false
+        val engine = runCatching { engineDecision().engine }.getOrNull()
+        return when (engine) {
+            ActiveEngine.MIHOMO, ActiveEngine.XRAY, ActiveEngine.PLUGIN -> true
+            else -> when (type) {
+                TYPE_TROJAN_GO -> true
+                TYPE_MIERU -> true
+                TYPE_SUDOKU -> true
+                TYPE_NAIVE -> true
+                TYPE_HYSTERIA -> hysteriaBean?.canUseSingBox() == false
+                TYPE_NEKO -> true
+                else -> false
+            }
         }
     }
 

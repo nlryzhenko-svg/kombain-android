@@ -2,6 +2,23 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
+    <PreferenceCategory app:title="@string/engine_cat">
+        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+            app:defaultValue="mihomo"
+            app:entries="@array/engine_names"
+            app:entryValues="@array/engine_values"
+            app:icon="@drawable/ic_baseline_transform_24"
+            app:key="defaultEngine"
+            app:title="@string/engine_default"
+            app:useSimpleSummaryProvider="true" />
+        <Preference
+            app:icon="@drawable/ic_baseline_transform_24"
+            app:key="engine_restore_xray"
+            app:persistent="false"
+            app:summary="@string/engine_restore_xray_sum"
+            app:title="@string/engine_restore_xray" />
+    </PreferenceCategory>
+
     <PreferenceCategory app:title="@string/ks_cat_connect">
         <SwitchPreference
             app:icon="@drawable/ic_baseline_flight_takeoff_24"

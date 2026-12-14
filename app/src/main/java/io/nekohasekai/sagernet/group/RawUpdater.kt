@@ -102,8 +102,6 @@ object RawUpdater : GroupUpdater() {
             }
             proxies = parseRaw(content.orEmpty())
                 ?: error(app.getString(R.string.no_proxies_found))
-            // our servers run current Xray: VLESS goes through the Xray engine, as when imported over SSH
-            if (kbPin != null) proxies.forEach { (it as? io.nekohasekai.sagernet.fmt.v2ray.StandardV2RayBean)?.xrayEngine = true }
 
             subscription.subscriptionUserinfo =
                 response?.let { Util.getStringBox(it.getHeader("Subscription-Userinfo")) }.orEmpty()

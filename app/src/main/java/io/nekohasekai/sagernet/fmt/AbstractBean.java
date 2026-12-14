@@ -24,6 +24,12 @@ public abstract class AbstractBean extends Serializable {
     public String customOutboundJson;
     public String customConfigJson;
 
+    /**
+     * Which proxy engine serves this profile: 0 follow the app default,
+     * 1 mihomo, 2 Xray-core, 3 sing-box.
+     */
+    public int engine;
+
     //
     public transient String finalAddress;
     public transient int finalPort;
@@ -82,12 +88,13 @@ public abstract class AbstractBean extends Serializable {
     public void serializeToBuffer(@NonNull ByteBufferOutput output) {
         serialize(output);
 
-        output.writeInt(1);
+        output.writeInt(2);
         if (!serializeWithoutName) {
             output.writeString(name);
         }
         output.writeString(customOutboundJson);
         output.writeString(customConfigJson);
+        output.writeInt(engine);
     }
 
     @Override
@@ -99,6 +106,9 @@ public abstract class AbstractBean extends Serializable {
         name = input.readString();
         customOutboundJson = input.readString();
         customConfigJson = input.readString();
+        if (extraVersion >= 2) {
+            engine = input.readInt();
+        }
     }
 
     public void serialize(ByteBufferOutput output) {

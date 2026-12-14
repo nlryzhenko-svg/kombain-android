@@ -631,6 +631,15 @@
     <string name="kb_ping_fail">сервер не отвечает</string>
     <string name="xray_engine">Движок Xray-core</string>
     <string name="xray_engine_sum">Подключаться через Xray, как Happ и v2rayNG. Включите, если с sing-box пишет «reality verification failed» или нет связи</string>
+    <string name="engine_cat">Движок</string>
+    <string name="engine_default">Движок по умолчанию</string>
+    <string name="engine_profile">Движок профиля</string>
+    <string name="engine_follow">Как по умолчанию</string>
+    <string name="engine_restore_xray">Вернуть Xray-core</string>
+    <string name="engine_restore_xray_sum">Снова включить Xray на профилях, где он был включён явно</string>
+    <string name="engine_restore_one">Вернуть Xray-core</string>
+    <string name="engine_restore_one_sum">На этом профиле Xray был включён. Одно касание — и он снова Xray</string>
+    <string name="engine_restore_done">Xray-core возвращён на %d профилях</string>
     <string name="ks_cat_connect">Подключение</string>
     <string name="ks_cat_route">Что идёт через VPN</string>
     <string name="ks_cat_stable">Чтобы VPN не отваливался</string>
@@ -775,7 +784,7 @@
     <string name="ab_battery">Не ограничивать в фоне</string>
     <string name="ab_battery_sub">Android может отключать VPN для экономии заряда. Нажмите, чтобы разрешить работу в фоне.</string>
     <string name="ab_license">Лицензия</string>
-    <string name="ab_license_text">DAK — свободное приложение на лицензии GPL-3.0. Основано на NekoBox for Android (MatsuriDayo) и ядре sing-box; для VLESS Reality используется Xray-core, для AmneziaWG — amneziawg-go. Шрифт Onest — SIL OFL 1.1.</string>
+    <string name="ab_license_text">DAK — свободное приложение на лицензии GPL-3.0. Основано на NekoBox for Android (MatsuriDayo) и ядре sing-box; по умолчанию серверы обслуживает mihomo, Xray-core остаётся запасным, AmneziaWG — amneziawg-go. Шрифт Onest — SIL OFL 1.1.</string>
     <string name="ab_license_btn">Текст лицензии</string>
     <string name="ab_source_btn">Исходники ядра</string>
     <string name="ab_plugin">Плагин %s</string>

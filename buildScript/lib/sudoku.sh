@@ -21,7 +21,7 @@ cd "$SRC"
 for spec in "arm64:aarch64-linux-android21-clang:arm64-v8a" "amd64:x86_64-linux-android21-clang:x86_64" "arm:armv7a-linux-androideabi21-clang:armeabi-v7a"; do
   IFS=: read -r goarch cc abi <<<"$spec"
   mkdir -p "$SRC_ROOT/app/executableSo/$abi"
-  GOTOOLCHAIN=auto GOOS=android GOARCH=$goarch GOARM=7 CGO_ENABLED=1 CC="$BIN/$cc" \
+  GOTOOLCHAIN=${GOTOOLCHAIN:-auto} GOOS=android GOARCH=$goarch GOARM=7 CGO_ENABLED=1 CC="$BIN/$cc" \
     go build -o "$SRC_ROOT/app/executableSo/$abi/libsudoku.so" -trimpath -buildvcs=false \
     -ldflags="-s -w -buildid=" ./cmd/sudoku-tunnel
 done

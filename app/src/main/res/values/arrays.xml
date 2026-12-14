@@ -12,6 +12,32 @@
         <item>2</item>
     </string-array>
 
+    <string-array name="engine_names">
+        <item>mihomo</item>
+        <item>Xray-core</item>
+        <item>sing-box</item>
+    </string-array>
+
+    <string-array name="engine_values" translatable="false">
+        <item>mihomo</item>
+        <item>xray</item>
+        <item>singbox</item>
+    </string-array>
+
+    <string-array name="engine_profile_names">
+        <item>Как по умолчанию</item>
+        <item>mihomo</item>
+        <item>Xray-core</item>
+        <item>sing-box</item>
+    </string-array>
+
+    <string-array name="engine_profile_values" translatable="false">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+        <item>3</item>
+    </string-array>
+
     <string-array name="int_array_4">
         <item>0</item>
         <item>1</item>
