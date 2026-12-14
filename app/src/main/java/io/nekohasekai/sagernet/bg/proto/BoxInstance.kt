@@ -20,6 +20,8 @@ import io.nekohasekai.sagernet.fmt.trojan_go.buildTrojanGoConfig
 import io.nekohasekai.sagernet.ktx.*
 import io.nekohasekai.sagernet.plugin.PluginManager
 import kotlinx.coroutines.*
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.coroutineContext
 import libcore.BoxInstance
 import libcore.Libcore
 import moe.matsuri.nb4a.net.LocalResolverImpl
@@ -49,6 +51,8 @@ abstract class BoxInstance(
     val externalInstances = hashMapOf<Int, AbstractInstance>()
     open lateinit var processes: GuardedProcessPool
     private var cacheFiles = ArrayList<File>()
+    /** Local mihomo ports started by the last [launch]. The service waits for them off the main thread. */
+    protected val mihomoPorts = ArrayList<Int>()
     fun isInitialized(): Boolean {
         return ::config.isInitialized && ::box.isInitialized
     }
@@ -119,8 +123,32 @@ abstract class BoxInstance(
         loadConfig()
     }
 
+    /**
+     * Same as [launch], but the port wait and `box.start()` run after the caller can
+     * leave the main thread. Service startup uses this so a slow mihomo does not ANR.
+     */
+    open suspend fun launchReady() {
+        startExternal()
+        if (mihomoPorts.isNotEmpty()) {
+            withContext(Dispatchers.IO) {
+                for (port in mihomoPorts) waitUntilOpen(port)
+            }
+        }
+        box.start()
+    }
+
     override fun launch() {
+        startExternal()
+        if (mihomoPorts.isNotEmpty()) {
+            // URL tests call launch() on a background dispatcher and still need the port up.
+            for (port in mihomoPorts) waitUntilOpenBlocking(port)
+        }
+        box.start()
+    }
+
+    private fun startExternal() {
         // TODO move, this is not box
+        mihomoPorts.clear()
         val cacheDir = File(SagerNet.application.cacheDir, "tmpcfg")
         cacheDir.mkdirs()
 
@@ -142,7 +170,7 @@ abstract class BoxInstance(
                             Mihomo.executable().absolutePath, "-d", dir.absolutePath, "-f", configFile.absolutePath
                         )
                         processes.start(commands)
-                        waitUntilOpen(port)
+                        mihomoPorts.add(port)
                     }
 
                     externalInstances.containsKey(port) -> {
@@ -267,7 +295,6 @@ abstract class BoxInstance(
             }
         }
 
-        box.start()
     }
 
     @Suppress("EXPERIMENTAL_API_USAGE")
@@ -287,19 +314,37 @@ abstract class BoxInstance(
         }
     }
 
-    private fun waitUntilOpen(port: Int) {
+    private suspend fun waitUntilOpen(port: Int) {
         val deadline = SystemClock.elapsedRealtime() + 8_000
         var last: Exception? = null
         while (SystemClock.elapsedRealtime() < deadline) {
-            try {
-                Socket().use { it.connect(InetSocketAddress(LOCALHOST, port), 200) }
-                return
-            } catch (e: Exception) {
-                last = e
-                Thread.sleep(80)
-            }
+            coroutineContext.ensureActive()
+            if (probe(port)) return
+            last = lastProbe
+            delay(80)
         }
         error("mihomo не открыл порт $port${last?.message?.let { ": $it" } ?: ""}")
+    }
+
+    private fun waitUntilOpenBlocking(port: Int) {
+        val deadline = SystemClock.elapsedRealtime() + 8_000
+        var last: Exception? = null
+        while (SystemClock.elapsedRealtime() < deadline) {
+            if (probe(port)) return
+            last = lastProbe
+            Thread.sleep(80)
+        }
+        error("mihomo не открыл порт $port${last?.message?.let { ": $it" } ?: ""}")
+    }
+
+    private var lastProbe: Exception? = null
+
+    private fun probe(port: Int): Boolean = try {
+        Socket().use { it.connect(InetSocketAddress(LOCALHOST, port), 200) }
+        true
+    } catch (e: Exception) {
+        lastProbe = e
+        false
     }
 
 }

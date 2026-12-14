@@ -47,10 +47,11 @@ fun AbstractBean.buildMihomoYaml(listenPort: Int): String =
     buildMihomoYaml(toMihomoProfile(), listenPort, DataStore.logLevel)
 
 fun AbstractBean.toMihomoProfile(): MihomoProfile {
-    val hop = this is HysteriaBean && isPortRange(serverPorts.orEmpty())
+    val hysteria = this as? HysteriaBean
+    val hop = hysteria != null && isPortRange(hysteria.serverPorts.orEmpty())
     val server = if (hop) serverAddress.orEmpty() else finalAddress?.takeIf { it.isNotBlank() } ?: serverAddress.orEmpty()
     val port = when {
-        hop && this is HysteriaBean -> getFirstPort(serverPorts)
+        hop -> getFirstPort(hysteria!!.serverPorts)
         finalPort > 0 -> finalPort
         else -> serverPort ?: 443
     }
@@ -138,6 +139,7 @@ fun AbstractBean.toMihomoProfile(): MihomoProfile {
             password = if (authType == SSHBean.AUTH_TYPE_PASSWORD) password.orEmpty() else "",
             privateKey = if (authType == SSHBean.AUTH_TYPE_PRIVATE_KEY) privateKey.orEmpty() else "",
             privateKeyPassphrase = privateKeyPassphrase.orEmpty(),
+            hostKeys = publicKey.orEmpty().listByLineOrComma(),
         )
         is WireGuardBean -> base.copy(
             kind = ProtocolKind.WIREGUARD,

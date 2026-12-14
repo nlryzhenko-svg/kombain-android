@@ -88,6 +88,8 @@ data class MihomoProfile(
     val disableSni: Boolean = false,
     val privateKey: String = "",
     val privateKeyPassphrase: String = "",
+    /** OpenSSH host keys (`ssh-ed25519 AAAA…`). Empty means the profile had no pin. */
+    val hostKeys: List<String> = emptyList(),
     val peerPublicKey: String = "",
     val preSharedKey: String = "",
     val localAddresses: List<String> = emptyList(),
@@ -191,11 +193,18 @@ fun resolveEngine(profile: MihomoProfile, choice: Int, globalDefault: String): E
     val requested = requestedEngine(choice, globalDefault)
     val blocker = mihomoBlocker(profile)
     return when (requested) {
-        ActiveEngine.MIHOMO -> if (blocker == null) {
-            EngineDecision(ActiveEngine.MIHOMO, requested, false, "")
-        } else {
-            val previous = previousEngine(profile)
-            EngineDecision(previous, requested, true, blocker)
+        ActiveEngine.MIHOMO -> {
+            // A hop range cannot go through the single local mapping port, and dialing the
+            // real addresses from mihomo re-enters the tunnel. sing-box already hops inside it.
+            val why = blocker ?: if (isPortRange(profile.ports) &&
+                (profile.kind == ProtocolKind.HYSTERIA || profile.kind == ProtocolKind.HYSTERIA2)
+            ) "прыжки портов остаются на sing-box" else null
+            if (why == null) {
+                EngineDecision(ActiveEngine.MIHOMO, requested, false, "")
+            } else {
+                val previous = previousEngine(profile)
+                EngineDecision(previous, requested, true, why)
+            }
         }
         ActiveEngine.XRAY -> if (xraySupports(profile.kind)) {
             EngineDecision(ActiveEngine.XRAY, requested, false, "")
@@ -670,6 +679,8 @@ private fun YMap.ssh(p: MihomoProfile) {
         str("private-key", p.privateKey)
         if (p.privateKeyPassphrase.isNotBlank()) str("private-key-passphrase", p.privateKeyPassphrase)
     }
+    // Without this list mihomo accepts any host key. The pin is the same field sing-box used.
+    if (p.hostKeys.isNotEmpty()) list("host-key", p.hostKeys)
 }
 
 private fun YMap.wireguard(p: MihomoProfile) {

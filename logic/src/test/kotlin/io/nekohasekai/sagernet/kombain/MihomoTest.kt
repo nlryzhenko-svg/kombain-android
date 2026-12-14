@@ -192,6 +192,15 @@ class MihomoTest {
         assertTrue(yaml.contains("skip-cert-verify: true"))
         assertTrue(isPortRange("20000-21000"))
         assertFalse(isPortRange("443"))
+        val decision = resolveEngine(
+            MihomoProfile(
+                kind = ProtocolKind.HYSTERIA2, server = "203.0.113.5", port = 443,
+                ports = "20000-21000", password = "pw",
+            ),
+            EngineIds.FOLLOW, "mihomo",
+        )
+        assertEquals(ActiveEngine.SINGBOX, decision.engine)
+        assertTrue(decision.fallback)
     }
 
     @Test
@@ -231,10 +240,15 @@ class MihomoTest {
         assertTrue(http.contains("tls: true"))
 
         val ssh = buildMihomoYaml(
-            MihomoProfile(kind = ProtocolKind.SSH, username = "root", password = "pw", port = 22),
+            MihomoProfile(
+                kind = ProtocolKind.SSH, username = "root", password = "pw", port = 22,
+                hostKeys = listOf("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKey"),
+            ),
             1, 1,
         )
         assertTrue(ssh.contains("type: ssh"))
+        assertTrue(ssh.contains("host-key:"))
+        assertTrue(ssh.contains("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKey"))
 
         val wg = buildMihomoYaml(
             MihomoProfile(

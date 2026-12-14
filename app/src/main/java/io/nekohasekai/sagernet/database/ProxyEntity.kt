@@ -7,8 +7,10 @@ import com.esotericsoftware.kryo.io.ByteBufferInput
 import com.esotericsoftware.kryo.io.ByteBufferOutput
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.fmt.*
+import io.nekohasekai.sagernet.fmt.mihomo.buildMihomoYaml
 import io.nekohasekai.sagernet.fmt.mihomo.engineDecision
 import io.nekohasekai.sagernet.fmt.mihomo.visibleMark
+import io.nekohasekai.sagernet.fmt.v2ray.buildXrayConfig
 import io.nekohasekai.sagernet.kombain.ActiveEngine
 import io.nekohasekai.sagernet.fmt.http.HttpBean
 import io.nekohasekai.sagernet.fmt.http.toUri
@@ -292,28 +294,41 @@ data class ProxyEntity(
 
                 for ((chain) in config.externalIndex) {
                     chain.entries.forEachIndexed { index, (port, profile) ->
-                        when (val bean = profile.requireBean()) {
-                            is TrojanGoBean -> {
+                        val bean = profile.requireBean()
+                        val decision = profile.engineDecision()
+                        when {
+                            decision.engine == ActiveEngine.MIHOMO -> {
+                                append("\n\n")
+                                append(bean.buildMihomoYaml(port))
+                            }
+
+                            bean is io.nekohasekai.sagernet.fmt.v2ray.StandardV2RayBean &&
+                                decision.engine == ActiveEngine.XRAY -> {
+                                append("\n\n")
+                                append(bean.buildXrayConfig(port))
+                            }
+
+                            bean is TrojanGoBean -> {
                                 append("\n\n")
                                 append(bean.buildTrojanGoConfig(port))
                             }
 
-                            is MieruBean -> {
+                            bean is MieruBean -> {
                                 append("\n\n")
                                 append(bean.buildMieruConfig(port))
                             }
 
-                            is SudokuBean -> {
+                            bean is SudokuBean -> {
                                 append("\n\n")
                                 append(bean.buildSudokuConfig(port))
                             }
 
-                            is NaiveBean -> {
+                            bean is NaiveBean -> {
                                 append("\n\n")
                                 append(bean.buildNaiveConfig(port))
                             }
 
-                            is HysteriaBean -> {
+                            bean is HysteriaBean -> {
                                 append("\n\n")
                                 append(bean.buildHysteria1Config(port, null))
                             }

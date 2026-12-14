@@ -100,9 +100,11 @@ Xray можно одним касанием в профиле или пункт�
 
 Через mihomo идут VLESS (Reality, XTLS Vision, XHTTP, ws/grpc/h2/httpupgrade, VLESS Encryption,
 отпечаток `client-fingerprint`), VMess, Trojan, Shadowsocks с плагинами obfs / v2ray-plugin /
-gost-plugin / shadow-tls, Hysteria 1 (UDP) и Hysteria2 (в том числе `ports` для прыжков),
-TUIC v5, AnyTLS, SOCKS5, HTTP, SSH, обычный WireGuard и Mieru. Несколько имён маскировки
-(`kbsni`) становятся несколькими прокси и группой `load-balance`.
+gost-plugin / shadow-tls, Hysteria 1 (UDP) и Hysteria2 на одном порту, TUIC v5, AnyTLS, SOCKS5,
+HTTP, SSH (с закреплённым ключом сервера `host-key`), обычный WireGuard и Mieru. Несколько
+имён маскировки (`kbsni`) становятся несколькими прокси и группой `load-balance`.
+Прыжки портов Hysteria (`ports`) остаются на sing-box: один локальный вход схлопнул бы
+диапазон, а прямой набор из mihomo зацикливается в туннеле.
 
 Если mihomo это выразить не может, профиль сам остаётся на прежнем движке, а в журнале
 появляется заметка: AmneziaWG, Sudoku, Naive, Trojan-Go, ShadowTLS, SOCKS4, TUIC не v5,
